@@ -1,0 +1,62 @@
+{
+  "record_source": {
+    "type": "choice",
+    "instructions": "Which kind of record does this line come from?",
+    "criteria": {
+      "support_chat": "A support chat transcript or ticket note between an agent and a customer.",
+      "system_log": "A machine-generated log entry such as ERROR, WARN, or INFO lines, including auth events.",
+      "public_feedback": "A product review, testimonial, or social media mention written publicly about the brand.",
+      "inbound_message": "A message a customer sent in, such as an SMS, voicemail, or emailed question.",
+      "internal_message": "A message between staff, such as an escalation, a mention to a teammate, or a meeting memo.",
+      "field_report": "A technician note, incident report, or delivery log describing work or events on site.",
+      "other": "none of the above"
+    }
+  },
+  "customer_sentiment": {
+    "type": "score",
+    "instructions": "How positive or negative is the overall tone of this line toward the company or its products?",
+    "criteria": [
+      "negative",
+      "neutral",
+      "positive"
+    ]
+  },
+  "needs_action": {
+    "type": "noul",
+    "instructions": "Does this line ask for someone to take an action, follow up, or fix something?"
+  },
+  "operational_issue": {
+    "type": "score",
+    "instructions": "How serious is the operational or technical problem described in this line?",
+    "criteria": [
+      "none",
+      "minor",
+      "significant",
+      "critical"
+    ]
+  },
+  "has_order_or_ticket_id": {
+    "type": "noul",
+    "instructions": "Does this line include an order number (ORD-) or support ticket number (TKT-)?"
+  },
+  "names_a_person": {
+    "type": "noul",
+    "instructions": "Does this line name a specific person, such as a customer, employee, or reviewer?"
+  },
+  "contains_contact_or_network_data": {
+    "type": "noul",
+    "instructions": "Does this line include a phone number, email address, or IP address?"
+  },
+  "mentions_location": {
+    "type": "noul",
+    "instructions": "Does this line mention a specific city, state, or site location?"
+  },
+  "names_product": {
+    "type": "noul",
+    "instructions": "Does this line name a specific product from the catalog, such as a headphone, vacuum, chair, or camera?"
+  },
+  "mentions_pricing_or_discount": {
+    "type": "noul",
+    "instructions": "Does this line mention a price, discount code, bulk order, or payment terms?"
+  }
+}

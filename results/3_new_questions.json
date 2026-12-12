@@ -1,0 +1,44 @@
+{
+  "primary_topic": {
+    "type": "choice",
+    "instructions": "What is the main subject this line is about?",
+    "criteria": {
+      "product_fault": "A problem, defect, or malfunction with a customer's product, such as noise, battery, or firmware issues.",
+      "delivery_shipping": "Package delivery, shipping condition, or drop-off status for an order.",
+      "sales_inquiry": "A question or lead about buying, bulk orders, or purchase terms.",
+      "service_experience": "Praise or complaints about how support staff handled a customer.",
+      "system_infrastructure": "Health, errors, or performance of software systems, servers, or databases.",
+      "inventory_warehouse": "Stock counts, bin locations, or warehouse record accuracy.",
+      "field_maintenance": "Installation, inspection, repair, or facility upkeep done on site.",
+      "other": "none of the above"
+    }
+  },
+  "opt_out_request": {
+    "type": "noul",
+    "instructions": "Does this line ask to stop receiving messages or to be unsubscribed?"
+  },
+  "includes_timestamp": {
+    "type": "noul",
+    "instructions": "Does this line include a specific date or time of day?"
+  },
+  "mentions_software_version": {
+    "type": "noul",
+    "instructions": "Does this line mention a firmware or software version number?"
+  },
+  "refund_warranty_or_return": {
+    "type": "noul",
+    "instructions": "Does this line mention a refund, warranty, return, or replacement?"
+  },
+  "safety_or_damage": {
+    "type": "noul",
+    "instructions": "Does this line mention physical damage, a leak, a hazard, or an injury?"
+  },
+  "purchase_intent": {
+    "type": "noul",
+    "instructions": "Does this line show that someone intends to buy or is considering a purchase?"
+  },
+  "is_templated": {
+    "type": "noul",
+    "instructions": "Does this line appear to be generated from a fixed template or form rather than written freely?"
+  }
+}
