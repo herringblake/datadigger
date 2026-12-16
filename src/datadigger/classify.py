@@ -2,12 +2,12 @@
 from collections.abc import Iterator
 from typing import Any
 
-from .kitt import LAYA_URL, ServerError, post
+from .kitt import LAYA_KEY, LAYA_URL, ServerError, post
 
 
 class RemoteLaya:
     def predict(self, text: str, questions: dict) -> dict:
-        return post(LAYA_URL, {"state": text, "questions": questions})
+        return post(LAYA_URL, {"state": text, "questions": questions}, LAYA_KEY)
 
 
 def status(answers: dict, questions: dict, min_confidence: float) -> str:

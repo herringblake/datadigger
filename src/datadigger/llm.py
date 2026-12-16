@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from .kitt import LLM_URL, post
+from .kitt import KIPP_KEY, LLM_URL, post
 
 MODEL = "qwen4-35b"
 
@@ -56,7 +56,7 @@ def ask_llm(prompt: str) -> QuestionSet:
         "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
         "response_format": {"type": "json_schema", "json_schema": {
             "name": "questions", "schema": QuestionSet.model_json_schema()}},
-    })
+    }, KIPP_KEY)
     choice = reply["choices"][0]
     if choice["finish_reason"] != "stop":
         raise RuntimeError(f"LLM returned no usable questions (finish_reason: {choice['finish_reason']})")

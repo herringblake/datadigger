@@ -40,7 +40,7 @@ The primary purpose of this is to present a stream of unstructured data for anal
 - `uv run datadigger run FILE` / `uv run datadigger resubmit export.json --run DIR` (see README.md)
 
 # Architecture
-`src/datadigger/`: `__init__.py` (CLI and pass orchestration), `llm.py` (LLM questions, converted to Laya's format), `kitt.py` (HTTP to the LLM and `laya serve` on KITT; `KIPP_API_KEY` from `./env`),
+`src/datadigger/`: `__init__.py` (CLI and pass orchestration), `llm.py` (LLM questions, converted to Laya's format), `kitt.py` (HTTP to the LLM on KITT and to Laya on `10.0.0.181`; `KIPP_API_KEY` and `LAYA_API_KEY` from `./env`),
 `classify.py` (Laya request per line, status rule), `dashboard.py` (static HTML; its Export button feeds `resubmit`).
 - Tests inject a fake `ask` function and Laya agent through `main(argv, client, agent)`; no network needed.
 - KITT's Laya (`llama-server`) returns no `route`: a choice answer counts when its `confidence` reaches `--min-confidence`. KITT setup: `../local-ai-box`.

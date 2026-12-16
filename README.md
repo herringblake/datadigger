@@ -4,22 +4,23 @@ Classifies a newline-delimited text file. An LLM writes the evaluation questions
 [Laya](https://github.com/NandhaKishorM/laya) answers them for every line, and the LLM writes
 more questions for the lines that were missed.
 
-Both models run on the host KITT (`llama-server`), with one key, `KIPP_API_KEY`:
+The LLM runs on the host KITT (`llama-server`); Laya runs on its own host for performance.
+Each service has its own key:
 
-| Service | URL | Model |
-|---|---|---|
-| LLM | `http://kitt:8000` | `qwen4-35b` |
-| Laya | `http://kitt:8001` | `ggml-org/Laya-GGUF:BF16` |
+| Service | URL | Model | Key |
+|---|---|---|---|
+| LLM | `http://kitt:8000` | `qwen4-35b` | `KIPP_API_KEY` |
+| Laya | `http://10.0.0.181:8001` | `ggml-org/Laya-GGUF:BF16` | `LAYA_API_KEY` |
 
 ## Setup
 
     uv sync
-    cp env.example env   # then fill in the key
+    cp env.example env   # then fill in the keys
 
-The key is read from the environment, then from `./env` in the directory you run from.
+The keys are read from the environment, then from `./env` in the directory you run from.
 URLs and model are constants in `src/datadigger/kitt.py` and `llm.py`.
 
-Every line is sent to Laya on KITT, and a sample (`--sample`, default 50) to the LLM, over plain HTTP.
+Every line is sent to Laya at `10.0.0.181`, and a sample (`--sample`, default 50) to the LLM, over plain HTTP.
 Lines over Laya's 8192-token input limit are marked as errors.
 
 ## Use

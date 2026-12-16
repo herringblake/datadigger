@@ -31,7 +31,8 @@ def http_error(code):
 def keys(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("KIPP_API_KEY", raising=False)
-    (tmp_path / "env").write_text("KIPP_API_KEY=k1\n")
+    monkeypatch.delenv("LAYA_API_KEY", raising=False)
+    (tmp_path / "env").write_text("KIPP_API_KEY=k1\nLAYA_API_KEY=l2\n")
 
 
 def test_ask_llm(monkeypatch):
@@ -51,9 +52,17 @@ def test_ask_llm_cut_off(monkeypatch):
 def test_remote_laya(monkeypatch):
     sent = reply(monkeypatch, {"answers": {}, "usage": {}})
     RemoteLaya().predict("line", {"q": {}})
-    assert sent[0].full_url == "http://kitt:8001/v1/systemone"
-    assert sent[0].get_header("Authorization") == "Bearer k1"
+    assert sent[0].full_url == "http://10.0.0.181:8001/v1/systemone"
+    assert sent[0].get_header("Authorization") == "Bearer l2"
     assert json.loads(sent[0].data) == {"state": "line", "questions": {"q": {}}}
+
+
+def test_missing_laya_key_is_reported(monkeypatch, tmp_path):
+    reply(monkeypatch, {"answers": {}, "usage": {}})
+    monkeypatch.delenv("LAYA_API_KEY", raising=False)
+    (tmp_path / "env").write_text("KIPP_API_KEY=k1\n")
+    with pytest.raises(RuntimeError, match="LAYA_API_KEY"):
+        RemoteLaya().predict("line", {})
 
 
 def test_line_too_large_is_a_row_error(monkeypatch):
