@@ -8,9 +8,7 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
-    "anthropic>=2.18.0",
-    "claude-agent-sdk>=0.2.190",
-    "laya>=0.5.13",
+    "pydantic>=2.14.4",
 ]
 
 [project.scripts]

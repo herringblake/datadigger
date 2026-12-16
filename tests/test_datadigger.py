@@ -32,12 +32,12 @@ class FakeAgent:
         for qid, spec in questions.items():
             if spec["type"] == "choice":
                 label = "billing" if "bill" in text else "other"
-                answers[qid] = {"choice": label, "route": "auto"}
+                answers[qid] = {"choice": label, "confidence": 0.95}
             elif spec["type"] == "noul":
-                answers[qid] = {"noul": 0.8, "route": "auto"}
+                answers[qid] = {"noul": 0.8, "confidence": 0.95}
             else:
-                answers[qid] = {"score": 1, "route": "auto"}
-        return {"answers": answers, "usage": {"truncated": "long" in text}}
+                answers[qid] = {"score": 1, "confidence": 0.95}
+        return {"answers": answers, "usage": {}}
 
 
 def test_limit_other_and_unique_ids():
@@ -60,9 +60,11 @@ def test_refusal_raises():
 
 def test_statuses():
     questions = generate_questions(["x"], 5, {}, FakeClient([q("a")]))
-    got = [r["status"] for r in classify(["bill", "zebra", "boom", "long bill"], questions, FakeAgent())]
-    assert got == ["categorized", "uncategorized", "error", "error"]
-    assert status({"a": {"choice": "billing", "route": "review"}}, questions) == "uncategorized"
+    got = [r["status"] for r in classify(["bill", "zebra", "boom"], questions, FakeAgent(), 0.8)]
+    assert got == ["categorized", "uncategorized", "error"]
+    weak = {"a": {"choice": "billing", "confidence": 0.6}}
+    assert status(weak, questions, 0.8) == "uncategorized"
+    assert status(weak, questions, 0.5) == "categorized"
 
 
 def test_dashboard_escapes_hostile_input():

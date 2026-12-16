@@ -1,23 +1,30 @@
 # datadigger
 
-Classifies a newline-delimited text file. Claude Haiku 5.5 writes the evaluation questions, a local
-[Laya](https://github.com/NandhaKishorM/laya) model answers them for every line, and Claude writes
+Classifies a newline-delimited text file. An LLM writes the evaluation questions,
+[Laya](https://github.com/NandhaKishorM/laya) answers them for every line, and the LLM writes
 more questions for the lines that were missed.
+
+Both models run on the host KITT (`llama-server`), with one key, `KIPP_API_KEY`:
+
+| Service | URL | Model |
+|---|---|---|
+| LLM | `http://kitt:8000` | `qwen4-35b` |
+| Laya | `http://kitt:8001` | `ggml-org/Laya-GGUF:BF16` |
 
 ## Setup
 
     uv sync
+    cp env.example env   # then fill in the key
 
-Claude runs through `claude-agent-sdk`, which drives the Claude Code CLI: install Claude Code and log in (`claude`),
-no API key needed.
+The key is read from the environment, then from `./env` in the directory you run from.
+URLs and model are constants in `src/datadigger/kitt.py` and `llm.py`.
 
-The first run downloads several GB of Laya model weights. On a 16-core CPU, expect a few seconds per line.
-
-A sample of your lines (`--sample`, default 50) is sent to Claude. Classification runs locally.
+Every line is sent to Laya on KITT, and a sample (`--sample`, default 50) to the LLM, over plain HTTP.
+Lines over Laya's 8192-token input limit are marked as errors.
 
 ## Use
 
-    uv run datadigger run data.txt [--out DIR] [--limit 10] [--sample 50] [--seed N]
+    uv run datadigger run data.txt [--out DIR] [--limit 10] [--sample 50] [--seed N] [--min-confidence 0.8]
 
 Open `DIR/dashboard.html`, select lines, click **Export selected**, then:
 
@@ -32,5 +39,5 @@ Each resubmit uses the previous pass's questions plus the new ones and writes to
 | `3_new_questions.json` | questions suggested for missed lines |
 | `dashboard.html` | breakdown per question |
 
-A line is **categorized** when at least one `choice` question has a confident (`route: auto`) answer
-other than `other`, **error** when Laya fails on it, and otherwise **uncategorized**.
+A line is **categorized** when at least one `choice` question has an answer other than `other`
+with `confidence` of at least `--min-confidence`, **error** when Laya rejects or fails on it, and otherwise **uncategorized**.

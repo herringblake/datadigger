@@ -1,4 +1,4 @@
-"""datadigger: classify lines of text with Claude-written questions and a local Laya model."""
+"""datadigger: classify lines of text with LLM-written questions and Laya."""
 import argparse
 import json
 import random
@@ -7,15 +7,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .classify import classify
+from .classify import RemoteLaya, classify
 from .dashboard import render
-from .llm import ask_claude, generate_questions
-
-
-def _load_agent() -> Any:
-    import laya  # slow import, and downloads weights on first use
-
-    return laya.Agent()
+from .llm import ask_llm, generate_questions
 
 
 def _sample(lines: list[str], size: int, seed: int | None) -> list[str]:
@@ -30,16 +24,16 @@ def _process(lines: list[str], questions: dict, out: Path, args: argparse.Namesp
              ask: Any, agent: Any) -> None:
     """Steps 2 and 3."""
     _save(out / "1_questions.json", questions)
-    agent = agent or _load_agent()
+    agent = agent or RemoteLaya()
     results = []
     with (out / "2_results.jsonl").open("w", encoding="utf-8") as sink:
-        for row in classify(lines, questions, agent):
+        for row in classify(lines, questions, agent, args.min_confidence):
             sink.write(json.dumps(row) + "\n")
             sink.flush()
             results.append(row)
             print(f"\r{len(results)}/{len(lines)}", end="", file=sys.stderr)
     print(file=sys.stderr)
-    # written before the step 3 API call so a failure there still leaves a dashboard
+    # written before the step 3 LLM call so a failure there still leaves a dashboard
     (out / "dashboard.html").write_text(render(results, questions), encoding="utf-8")
     missed = [r["text"] for r in results if r["status"] != "categorized"]
     new = generate_questions(_sample(missed, args.sample, args.seed), args.limit,
@@ -86,9 +80,11 @@ def _positive(value: str) -> int:
 
 def main(argv: list[str] | None = None, ask: Any = None, agent: Any = None) -> None:
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--limit", type=_positive, default=10, help="max questions per Claude pass")
-    common.add_argument("--sample", type=_positive, default=50, help="lines shown to Claude")
+    common.add_argument("--limit", type=_positive, default=10, help="max questions per LLM pass")
+    common.add_argument("--sample", type=_positive, default=50, help="lines shown to the LLM")
     common.add_argument("--seed", type=int)
+    common.add_argument("--min-confidence", type=float, default=0.8,
+                        help="choice confidence (0-1) needed to count a line as categorized")
     parser = argparse.ArgumentParser(prog="datadigger", description=__doc__)
     commands = parser.add_subparsers(required=True)
     run = commands.add_parser("run", parents=[common], help="classify a newline-delimited file")
@@ -100,5 +96,5 @@ def main(argv: list[str] | None = None, ask: Any = None, agent: Any = None) -> N
     again.add_argument("--run", type=Path, required=True)
     again.set_defaults(handler=_resubmit)
     args = parser.parse_args(argv)
-    ask = ask or ask_claude
+    ask = ask or ask_llm
     args.handler(args, ask, agent)

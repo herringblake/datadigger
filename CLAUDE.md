@@ -17,13 +17,13 @@ The primary purpose of this is to present a stream of unstructured data for anal
 
 1) First Step : Pass to LLM
    i) Test with random sampling of data
-   ii) Claude Hiku 5.5 Medium
+   ii) LLM on KITT (Qwen4-35B-A3B)
    iii) Response should be a list of questions formatted for laya
 2) Second Step: Pass to Laya (latest)
    i) Data and generated questions will be sent to Laya
    ii) Laya response will saved
 3) Third Step: LLM evaluate response 
-   i) Claude Hiku 5.5 Medium
+   i) LLM on KITT (Qwen4-35B-A3B)
    ii) error will have the content reevalulated for additional questions
    iii) uncategorized strings will be reevaluated for additional questions
    iv) generate a html dashboard showing each question and breaking down the results.
@@ -40,7 +40,7 @@ The primary purpose of this is to present a stream of unstructured data for anal
 - `uv run datadigger run FILE` / `uv run datadigger resubmit export.json --run DIR` (see README.md)
 
 # Architecture
-`src/datadigger/`: `__init__.py` (CLI and pass orchestration), `llm.py` (Claude questions via claude-agent-sdk with no tools, converted to Laya's format),
-`classify.py` (Laya per line, status rule), `dashboard.py` (static HTML; its Export button feeds `resubmit`).
-- Tests inject a fake `ask` function and Laya agent through `main(argv, client, agent)`; no network or weights needed.
-- `laya.Agent()` loads the Vega engine. Gate on each answer's `route`, not `confidence`.
+`src/datadigger/`: `__init__.py` (CLI and pass orchestration), `llm.py` (LLM questions, converted to Laya's format), `kitt.py` (HTTP to the LLM and `laya serve` on KITT; `KIPP_API_KEY` from `./env`),
+`classify.py` (Laya request per line, status rule), `dashboard.py` (static HTML; its Export button feeds `resubmit`).
+- Tests inject a fake `ask` function and Laya agent through `main(argv, client, agent)`; no network needed.
+- KITT's Laya (`llama-server`) returns no `route`: a choice answer counts when its `confidence` reaches `--min-confidence`. KITT setup: `../local-ai-box`.

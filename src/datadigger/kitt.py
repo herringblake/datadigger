@@ -1,0 +1,43 @@
+"""HTTP calls to the model servers on the host KITT."""
+import json
+import os
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+LLM_URL = "http://kitt:8000/v1/chat/completions"
+LAYA_URL = "http://kitt:8001/v1/systemone"
+
+
+class ServerError(RuntimeError):
+    def __init__(self, message: str, code: int | None = None):
+        super().__init__(message)
+        self.code = code
+
+
+KEY_NAME = "KIPP_API_KEY"  # one key for both servers
+
+
+def _key() -> str:
+    """The environment wins over ./env."""
+    if KEY_NAME in os.environ:
+        return os.environ[KEY_NAME]
+    path = Path("env")
+    for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+        key, _, value = line.partition("=")
+        if key.strip() == KEY_NAME:
+            return value.strip().strip("\"'")
+    raise ServerError(f"{KEY_NAME} is not set in the environment or ./env")
+
+
+def post(url: str, payload: dict) -> dict:
+    request = urllib.request.Request(url, json.dumps(payload).encode(), {
+        "Authorization": f"Bearer {_key()}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=600) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        detail = exc.read()[:300].decode(errors="replace")
+        raise ServerError(f"{url} returned {exc.code}: {detail}", exc.code) from exc
+    except OSError as exc:  # unreachable host, timeout, dropped connection
+        raise ServerError(f"cannot reach {url}: {exc}") from exc
