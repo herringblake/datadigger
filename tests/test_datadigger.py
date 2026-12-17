@@ -67,6 +67,32 @@ def test_statuses():
     assert status(weak, questions, 0.5) == "categorized"
 
 
+def test_status_gates_on_calibrated_answer_confidence():
+    """answer_confidence is Laya's calibrated max(p); entropy confidence understates
+    clear answers on questions with many options, so it must not be the gate."""
+    questions = generate_questions(["x"], 5, {}, FakeClient([q("a")]))
+    many_options = {"a": {"choice": "billing", "confidence": 0.55, "answer_confidence": 0.9}}
+    assert status(many_options, questions, 0.8) == "categorized"
+    low_max = {"a": {"choice": "billing", "confidence": 0.99, "answer_confidence": 0.4}}
+    assert status(low_max, questions, 0.8) == "uncategorized"
+
+
+def test_score_and_noul_answers_do_not_categorize():
+    """Scores rate an attribute and noul checks pass on every line; only choices count."""
+    questions = generate_questions(["x"], 5, {},
+                                   FakeClient([q("a"), q("s", "score", ("low", "high")),
+                                               q("n", "noul", ())]))
+    answers = {"s": {"score": 1, "confidence": 0.99, "answer_confidence": 0.99},
+               "n": {"noul": 0.9, "confidence": 0.99, "answer_confidence": 0.99}}
+    assert status(answers, questions, 0.8) == "uncategorized"
+
+
+def test_resubmit_prompt_asks_for_a_choice_question():
+    client = FakeClient([q("a")])
+    generate_questions(["x"], 5, {"old": {"type": "choice"}}, client)
+    assert "at least one choice question" in client.prompts[0]
+
+
 def test_dashboard_escapes_hostile_input():
     evil = "</script><img src=x onerror=alert(1)>"
     page = render([{"id": 0, "text": evil, "status": "error", "answers": {}, "error": evil}], {})

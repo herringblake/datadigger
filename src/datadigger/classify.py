@@ -10,11 +10,28 @@ class RemoteLaya:
         return post(LAYA_URL, {"state": text, "questions": questions}, LAYA_KEY)
 
 
+def answer_confidence(answer: dict) -> float:
+    """Laya's calibrated confidence for an answer: max(p), reported as answer_confidence.
+
+    Falls back to the entropy-based ``confidence`` field, which older answers carry
+    but which is normalised by the option count and so understates clear answers
+    on questions with many options.
+    """
+    value = answer.get("answer_confidence")
+    return value if value is not None else answer.get("confidence", 0.0)
+
+
 def status(answers: dict, questions: dict, min_confidence: float) -> str:
-    """Categorized if any choice question has a confident answer other than 'other'."""
+    """Categorized if any choice question has a confident answer other than 'other'.
+
+    Only choice answers count. Score answers rate an attribute (severity, tone) and
+    noul checks are confident on nearly every line, so counting them would mark
+    every line categorized and starve the resubmit loop of its signal. The gate
+    reads answer_confidence (Laya's calibrated max(p)), not the entropy confidence.
+    """
     for qid, answer in answers.items():
-        if (questions[qid]["type"] == "choice" and answer["confidence"] >= min_confidence
-                and answer["choice"] != "other"):
+        if (questions[qid]["type"] == "choice" and answer.get("choice") != "other"
+                and answer_confidence(answer) >= min_confidence):
             return "categorized"
     return "uncategorized"
 
