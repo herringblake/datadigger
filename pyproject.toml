@@ -1,7 +1,7 @@
 [project]
 name = "datadigger"
 version = "0.1.0"
-description = "Add your description here"
+description = "Classifies newline-delimited text files using LLM-generated evaluation questions answered by Laya."
 readme = "README.md"
 authors = [
     { name = "blake", email = "herringblake@gmail.com" }

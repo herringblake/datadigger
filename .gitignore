@@ -12,3 +12,5 @@ runs/
 
 # Local settings
 env
+# Runtime scaffolding dropped by the VS Code Java-to-Azure migration extension
+.github/modernize/
