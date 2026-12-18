@@ -5,6 +5,7 @@ import urllib.request
 
 import pytest
 
+from datadigger import kitt
 from datadigger.classify import RemoteLaya, classify
 from datadigger.llm import ask_llm
 
@@ -33,6 +34,12 @@ def keys(tmp_path, monkeypatch):
     monkeypatch.delenv("KIPP_API_KEY", raising=False)
     monkeypatch.delenv("LAYA_API_KEY", raising=False)
     (tmp_path / "env").write_text("KIPP_API_KEY=k1\nLAYA_API_KEY=l2\n")
+
+
+@pytest.fixture(autouse=True)
+def no_backoff_sleep(monkeypatch):
+    """Retries still happen in tests, they just do not wait."""
+    monkeypatch.setattr(kitt, "RETRY_BACKOFF", 0)
 
 
 def test_ask_llm(monkeypatch):
@@ -76,3 +83,18 @@ def test_server_failure_stops_the_run(monkeypatch, failure):
     reply(monkeypatch, failure)
     with pytest.raises(RuntimeError):
         list(classify(["x"], {}, RemoteLaya(), 0.8))
+
+
+def test_transient_outage_is_retried(monkeypatch):
+    """A dropped connection is retried; the run continues once the host answers."""
+    calls = []
+
+    def flaky(request, timeout):
+        calls.append(request)
+        if len(calls) == 1:
+            raise urllib.error.URLError("connection timed out")
+        return io.BytesIO(json.dumps({"answers": {}, "usage": {}}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", flaky)
+    assert RemoteLaya().predict("line", {"q": {}}) == {"answers": {}, "usage": {}}
+    assert len(calls) == 2

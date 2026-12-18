@@ -19,6 +19,10 @@ Each service has its own key:
 
 The keys are read from the environment, then from `./env` in the directory you run from.
 URLs and model are constants in `src/datadigger/kitt.py` and `llm.py`.
+The served model id `qwen4-35b` is the canonical string: it is the `[qwen4-35b]`
+section name in `../local-ai-box/config/models.ini` and is defined client-side in
+`src/datadigger/llm.py` (`MODEL`) — update that one constant if the server-side
+model is renamed.
 
 Every line is sent to Laya at `10.0.0.181`, and a sample (`--sample`, default 50) to the LLM, over plain HTTP.
 Lines over Laya's 8192-token input limit are marked as errors.

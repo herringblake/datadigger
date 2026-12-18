@@ -1,12 +1,22 @@
 """HTTP calls to the model servers: the LLM on KITT, Laya on its own host."""
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 LLM_URL = "http://kitt:8000/v1/chat/completions"
 LAYA_URL = "http://10.0.0.181:8001/v1/systemone"
+
+# The Laya host has dropped connections since the move to its own box: outages
+# of 7-16 minutes and short up-windows. Transport failures get patient retries so
+# one run can ride out the gaps. A server that stays unreachable past the last
+# attempt still raises and stops the run.
+RETRY_ATTEMPTS = 12
+RETRY_BACKOFF = 10  # seconds, grows with each attempt, capped at RETRY_BACKOFF_CAP
+RETRY_BACKOFF_CAP = 60
+REQUEST_TIMEOUT = 120
 
 
 class ServerError(RuntimeError):
@@ -34,11 +44,16 @@ def _key(name: str) -> str:
 def post(url: str, payload: dict, key_name: str) -> dict:
     request = urllib.request.Request(url, json.dumps(payload).encode(), {
         "Authorization": f"Bearer {_key(key_name)}", "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=600) as response:
-            return json.load(response)
-    except urllib.error.HTTPError as exc:
-        detail = exc.read()[:300].decode(errors="replace")
-        raise ServerError(f"{url} returned {exc.code}: {detail}", exc.code) from exc
-    except OSError as exc:  # unreachable host, timeout, dropped connection
-        raise ServerError(f"cannot reach {url}: {exc}") from exc
+    attempt = 0
+    while True:
+        try:
+            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read()[:300].decode(errors="replace")
+            raise ServerError(f"{url} returned {exc.code}: {detail}", exc.code) from exc
+        except OSError as exc:  # unreachable host, timeout, dropped connection
+            if attempt >= RETRY_ATTEMPTS:
+                raise ServerError(f"cannot reach {url}: {exc}") from exc
+            time.sleep(min(RETRY_BACKOFF * (attempt + 1), RETRY_BACKOFF_CAP))
+            attempt += 1

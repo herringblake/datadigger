@@ -17,13 +17,13 @@ The primary purpose of this is to present a stream of unstructured data for anal
 
 1) First Step : Pass to LLM
    i) Test with random sampling of data
-   ii) LLM on KITT (Qwen4-35B-A3B)
+   ii) LLM on KITT (`qwen4-35b`)
    iii) Response should be a list of questions formatted for laya
 2) Second Step: Pass to Laya (latest)
    i) Data and generated questions will be sent to Laya
    ii) Laya response will saved
 3) Third Step: LLM evaluate response 
-   i) LLM on KITT (Qwen4-35B-A3B)
+   i) LLM on KITT (`qwen4-35b`)
    ii) error will have the content reevalulated for additional questions
    iii) uncategorized strings will be reevaluated for additional questions
    iv) generate a html dashboard showing each question and breaking down the results.
