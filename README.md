@@ -4,13 +4,12 @@ Classifies a newline-delimited text file. An LLM writes the evaluation questions
 [Laya](https://github.com/NandhaKishorM/laya) answers them for every line, and the LLM writes
 more questions for the lines that were missed.
 
-The LLM runs on the host KITT (`llama-server`); Laya runs on its own host for performance.
-Each service has its own key:
+Both models run on the host KITT (`llama-server` router, port 8000), one key for both:
 
 | Service | URL | Model | Key |
 |---|---|---|---|
 | LLM | `http://kitt:8000` | `qwen4-35b` | `KIPP_API_KEY` |
-| Laya | `http://10.0.0.181:8001` | `ggml-org/Laya-GGUF:BF16` | `LAYA_API_KEY` |
+| Laya | `http://kitt:8000` | `laya-bf16` | `KIPP_API_KEY` |
 
 ## Setup
 
@@ -18,14 +17,14 @@ Each service has its own key:
     cp env.example env   # then fill in the keys
 
 The keys are read from the environment, then from `./env` in the directory you run from.
-URLs and model are constants in `src/datadigger/kitt.py` and `llm.py`.
-The served model id `qwen4-35b` is the canonical string: it is the `[qwen4-35b]`
-section name in `../local-ai-box/config/models.ini` and is defined client-side in
-`src/datadigger/llm.py` (`MODEL`) — update that one constant if the server-side
-model is renamed.
+URLs and models are constants in `src/datadigger/kitt.py` and `llm.py`. The served model ids
+are the canonical strings: `qwen4-35b` and `laya-bf16` are the `[section]` names in
+`../local-ai-box/config/models.ini`, defined client-side in `src/datadigger/llm.py` (`MODEL`)
+and `kitt.py` (`LAYA_MODEL`) — update those constants if a server-side model is renamed.
+The KITT router requires the model name on every Laya request; the datadigger sends it.
 
-Every line is sent to Laya at `10.0.0.181`, and a sample (`--sample`, default 50) to the LLM, over plain HTTP.
-Lines over Laya's 8192-token input limit are marked as errors.
+Every line is sent to Laya on KITT, and a sample (`--sample`, default 50) to the LLM, over
+plain HTTP. Lines over Laya's input limit are marked as errors.
 
 ## Use
 

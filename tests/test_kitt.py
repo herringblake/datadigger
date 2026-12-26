@@ -32,8 +32,7 @@ def http_error(code):
 def keys(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("KIPP_API_KEY", raising=False)
-    monkeypatch.delenv("LAYA_API_KEY", raising=False)
-    (tmp_path / "env").write_text("KIPP_API_KEY=k1\nLAYA_API_KEY=l2\n")
+    (tmp_path / "env").write_text("KIPP_API_KEY=k1\n")
 
 
 @pytest.fixture(autouse=True)
@@ -59,16 +58,18 @@ def test_ask_llm_cut_off(monkeypatch):
 def test_remote_laya(monkeypatch):
     sent = reply(monkeypatch, {"answers": {}, "usage": {}})
     RemoteLaya().predict("line", {"q": {}})
-    assert sent[0].full_url == "http://10.0.0.181:8001/v1/systemone"
-    assert sent[0].get_header("Authorization") == "Bearer l2"
-    assert json.loads(sent[0].data) == {"state": "line", "questions": {"q": {}}}
+    assert sent[0].full_url == "http://kitt:8000/v1/systemone"
+    assert sent[0].get_header("Authorization") == "Bearer k1"
+    # the KITT router requires the model name on every /v1/systemone request
+    assert json.loads(sent[0].data) == {
+        "model": "laya-bf16", "state": "line", "questions": {"q": {}}}
 
 
-def test_missing_laya_key_is_reported(monkeypatch, tmp_path):
+def test_missing_key_is_reported(monkeypatch, tmp_path):
     reply(monkeypatch, {"answers": {}, "usage": {}})
-    monkeypatch.delenv("LAYA_API_KEY", raising=False)
-    (tmp_path / "env").write_text("KIPP_API_KEY=k1\n")
-    with pytest.raises(RuntimeError, match="LAYA_API_KEY"):
+    monkeypatch.delenv("KIPP_API_KEY", raising=False)
+    (tmp_path / "env").write_text("")
+    with pytest.raises(RuntimeError, match="KIPP_API_KEY"):
         RemoteLaya().predict("line", {})
 
 
