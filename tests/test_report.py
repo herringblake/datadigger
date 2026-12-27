@@ -74,13 +74,15 @@ def test_merge_lets_a_later_error_keep_an_earlier_answer(run_dir):
 def test_to_csv_flattens_labels_and_confidence(run_dir):
     rows = report.merge([rows for _, rows in report.passes(run_dir)])
     table = list(csv.reader(io.StringIO(report.to_csv(rows, report.questions_for(run_dir)))))
-    assert table[0] == ["id", "status", "text", "a", "a_confidence", "b", "b_confidence"]
+    assert table[0] == ["id", "status", "text", "override",
+                        "a", "a_confidence", "b", "b_confidence"]
     zebra = next(r for r in table[1:] if r[2] == "zebra")
-    assert zebra[3] == "billing" and float(zebra[4]) == 0.85  # max(p), not entropy 0.5
-    assert zebra[5] == "yes"  # pass 2's row also answers the new noul question
+    assert zebra[3] == ""  # no human override
+    assert zebra[4] == "billing" and float(zebra[5]) == 0.85  # max(p), not entropy 0.5
+    assert zebra[6] == "yes"  # pass 2's row also answers the new noul question
     bill = next(r for r in table[1:] if r[2] == "bill me")
-    assert float(bill[4]) == 0.9
-    assert bill[5] == "" and bill[6] == ""  # pass 1's row predates question b
+    assert float(bill[5]) == 0.9
+    assert bill[6] == "" and bill[7] == ""  # pass 1's row predates question b
 
 
 def test_transitions_count_newly_categorized(run_dir):
@@ -115,6 +117,59 @@ def test_export_cli_on_an_empty_run(tmp_path):
     empty.mkdir()
     with pytest.raises(SystemExit, match="no results"):
         datadigger.main(["export", "--run", str(empty)])
+
+
+OVERRIDES = {"overrides": [
+    {"text": "zebra", "answers": {"a": "billing"}},
+    {"text": "too long", "answers": {"a": "billing"}},
+    {"text": "ghost line", "answers": {"a": "billing"}},  # not in the run: ignored
+]}
+
+
+def test_apply_overrides_categorizes_and_clears_error(run_dir):
+    rows = report.merge([rows for _, rows in report.passes(run_dir)])
+    report.apply_overrides(rows, OVERRIDES, report.questions_for(run_dir))
+    by_text = {r["text"]: r for r in rows}
+    assert by_text["zebra"]["status"] == "categorized"
+    oversized = by_text["too long"]
+    assert oversized["status"] == "categorized" and oversized["error"] is None
+    assert oversized["oversized"] is True  # still oversized — a human just categorized it
+    assert "ghost line" not in by_text
+
+
+def test_apply_overrides_ignores_non_choice_questions(run_dir):
+    rows = report.merge([rows for _, rows in report.passes(run_dir)])
+    report.apply_overrides(rows, {"overrides": [{"text": "zebra", "answers": {"b": "x"}}]},
+                           report.questions_for(run_dir))
+    zebra = next(r for r in rows if r["text"] == "zebra")
+    assert zebra["answers"]["b"] == {"noul": 0.9}  # untouched
+    assert zebra["status"] == "categorized"  # from pass 2, not from the ignored pick
+
+
+def test_apply_overrides_of_only_other_leaves_status(run_dir):
+    rows = report.merge([rows for _, rows in report.passes(run_dir)])
+    report.apply_overrides(rows, {"overrides": [{"text": "zebra", "answers": {"a": "other"}}]},
+                           report.questions_for(run_dir))
+    zebra = next(r for r in rows if r["text"] == "zebra")
+    assert zebra["status"] == "categorized"  # unchanged: pass 2 had categorized it
+
+
+def test_export_folds_in_overrides(run_dir, tmp_path):
+    (run_dir / "overrides.json").write_text(json.dumps(OVERRIDES))
+    out = tmp_path / "e.csv"
+    datadigger.main(["export", "--run", str(run_dir), "--out", str(out)])
+    table = list(csv.reader(io.StringIO(out.read_text())))
+    by_text = {r[2]: r for r in table[1:]}
+    assert by_text["too long"][1] == "categorized" and by_text["too long"][3] == "yes"
+    assert by_text["too long"][4] == "billing" and by_text["too long"][5] == ""  # no probability
+    assert by_text["bill me"][3] == "" and float(by_text["bill me"][5]) == 0.9
+
+
+def test_report_cli_counts_human_overrides(run_dir, capsys):
+    (run_dir / "overrides.json").write_text(json.dumps(OVERRIDES))
+    datadigger.main(["report", "--run", str(run_dir)])
+    out = capsys.readouterr().out
+    assert "3 categorized (100%, 2 by human override)" in out
 
 
 def test_report_cli_shows_passes_transitions_and_final_state(run_dir, capsys):

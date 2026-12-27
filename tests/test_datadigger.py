@@ -160,6 +160,30 @@ def test_dashboard_disables_oversized_rows():
     assert "<input type=checkbox disabled" not in normal
 
 
+CHOICE_SPEC = {"a": {"type": "choice", "instructions": "?",
+                     "criteria": {"billing": "b", "other": "none of the above"}}}
+
+
+def test_dashboard_shows_calibrated_confidence_per_answer():
+    row = {"id": 0, "text": "x", "status": "uncategorized",
+           "answers": {"a": {"choice": "billing", "confidence": 0.55,
+                             "probabilities": {"billing": 0.9, "other": 0.1}}}, "error": None}
+    page = render([row], CHOICE_SPEC)
+    assert "a=billing (0.90)" in page  # max(p), not the 0.55 entropy confidence
+    assert "(avg 0.90)" in page  # the breakdown shows the average per label
+
+
+def test_dashboard_offers_override_pickers_for_choice_questions():
+    row = {"id": 0, "text": "x", "status": "uncategorized",
+           "answers": {"a": {"choice": "other", "confidence": 0.5}}, "error": None}
+    page = render([row], CHOICE_SPEC)
+    assert "<select data-qid='a'" in page
+    assert "<option selected>other</option>" in page  # current answer preselected
+    assert "Download overrides" in page
+    # sortable headers and the overrides download button are the QoL wiring
+    assert "th data-sort=1" in page and "ovBtn" in page
+
+
 def test_run_then_resubmit(tmp_path):
     src = tmp_path / "in.txt"
     src.write_text("bill me\n\nzebra\n")
