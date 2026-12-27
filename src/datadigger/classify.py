@@ -16,14 +16,22 @@ class RemoteLaya:
 
 
 def answer_confidence(answer: dict) -> float:
-    """Laya's calibrated confidence for an answer: max(p), reported as answer_confidence.
+    """The calibrated confidence for an answer: Laya's max(p).
 
-    Falls back to the entropy-based ``confidence`` field, which older answers carry
-    but which is normalised by the option count and so understates clear answers
-    on questions with many options.
+    The old laya-serve reported it as ``answer_confidence``; KITT's systemone
+    endpoint does not, so it is computed from the answer's ``probabilities`` —
+    verified identical to the reported values on historical answers. The
+    entropy-based ``confidence`` field is the last resort: it is normalised by
+    the option count and so understates clear answers on questions with many
+    options.
     """
     value = answer.get("answer_confidence")
-    return value if value is not None else answer.get("confidence", 0.0)
+    if value is not None:
+        return value
+    probabilities = answer.get("probabilities")
+    if probabilities:
+        return max(probabilities.values())
+    return answer.get("confidence", 0.0)
 
 
 def status(answers: dict, questions: dict, min_confidence: float) -> str:
@@ -32,7 +40,8 @@ def status(answers: dict, questions: dict, min_confidence: float) -> str:
     Only choice answers count. Score answers rate an attribute (severity, tone) and
     noul checks are confident on nearly every line, so counting them would mark
     every line categorized and starve the resubmit loop of its signal. The gate
-    reads answer_confidence (Laya's calibrated max(p)), not the entropy confidence.
+    reads the calibrated max(p) (``answer_confidence`` when reported, else computed
+    from the answer's probabilities), not the entropy confidence.
     """
     for qid, answer in answers.items():
         if (questions[qid]["type"] == "choice" and answer.get("choice") != "other"

@@ -2,7 +2,7 @@ import json
 import pytest
 
 import datadigger
-from datadigger.classify import classify, status
+from datadigger.classify import answer_confidence, classify, status
 from datadigger.dashboard import render
 from datadigger.kitt import ServerError
 from datadigger.llm import Question, QuestionSet, generate_questions
@@ -76,6 +76,28 @@ def test_status_gates_on_calibrated_answer_confidence():
     assert status(many_options, questions, 0.8) == "categorized"
     low_max = {"a": {"choice": "billing", "confidence": 0.99, "answer_confidence": 0.4}}
     assert status(low_max, questions, 0.8) == "uncategorized"
+
+
+def test_status_reads_max_probability_when_the_server_reports_no_answer_confidence():
+    """KITT's systemone reports no answer_confidence; max(p) over the answer's
+    probabilities is the calibrated metric the gate was designed around."""
+    questions = generate_questions(["x"], 5, {}, FakeClient([q("a")]))
+    clear = {"a": {"choice": "billing", "confidence": 0.55,
+                   "probabilities": {"billing": 0.9, "zebra": 0.05, "c": 0.02,
+                                     "d": 0.01, "e": 0.01, "f": 0.01}}}
+    assert status(clear, questions, 0.8) == "categorized"
+    weak = {"a": {"choice": "billing", "confidence": 0.5,
+                  "probabilities": {"billing": 0.45, "zebra": 0.4, "c": 0.1,
+                                    "d": 0.03, "e": 0.01, "f": 0.01}}}
+    assert status(weak, questions, 0.8) == "uncategorized"
+
+
+def test_answer_confidence_preference():
+    """A reported answer_confidence wins; else max(p); else the entropy confidence."""
+    assert answer_confidence({"answer_confidence": 0.7, "confidence": 0.5,
+                              "probabilities": {"a": 0.9}}) == 0.7
+    assert answer_confidence({"confidence": 0.5, "probabilities": {"a": 0.3, "b": 0.6}}) == 0.6
+    assert answer_confidence({"confidence": 0.42}) == 0.42
 
 
 def test_score_and_noul_answers_do_not_categorize():
