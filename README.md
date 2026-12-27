@@ -17,10 +17,18 @@ Both models run on the host KITT (`llama-server` router, port 8000), one key for
     cp env.example env   # then fill in the keys
 
 The keys are read from the environment, then from `./env` in the directory you run from.
-URLs and models are constants in `src/datadigger/kitt.py` and `llm.py`. The served model ids
-are the canonical strings: `qwen4-35b` and `laya-bf16` are the `[section]` names in
-`../local-ai-box/config/models.ini`, defined client-side in `src/datadigger/llm.py` (`MODEL`)
-and `kitt.py` (`LAYA_MODEL`) — update those constants if a server-side model is renamed.
+So are the endpoint settings, which carry defaults:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KITT_URL` | `http://kitt:8000` | router base URL; the `/v1` endpoints hang off it |
+| `LLM_MODEL` | `qwen4-35b` | model id for the question-writing LLM |
+| `LAYA_MODEL` | `laya-bf16` | model id sent on every Laya request |
+
+Set them to point at a mock server in tests or to survive a host move. The served
+model ids are the canonical strings: `qwen4-35b` and `laya-bf16` are the `[section]`
+names in `../local-ai-box/config/models.ini`; if a server-side model is renamed,
+set the matching variable rather than editing code.
 The KITT router requires the model name on every Laya request; the datadigger sends it.
 
 Every line is sent to Laya on KITT, and a sample (`--sample`, default 50) to the LLM, over

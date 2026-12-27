@@ -1,5 +1,8 @@
 import io
 import json
+import os
+import subprocess
+import sys
 import urllib.error
 import urllib.request
 
@@ -125,3 +128,32 @@ def test_transient_outage_is_retried(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", flaky)
     assert RemoteLaya().predict("line", {"q": {}}) == {"answers": {}, "usage": {}}
     assert len(calls) == 2
+
+
+def test_setting_reads_env_then_file_then_default(monkeypatch, tmp_path):
+    monkeypatch.setenv("DD_TEST_VAR", "from-env")
+    (tmp_path / "env").write_text("DD_TEST_VAR=from-file\nDD_FILE_ONLY=from-file\n")
+    assert kitt.setting("DD_TEST_VAR") == "from-env"
+    assert kitt.setting("DD_FILE_ONLY") == "from-file"
+    assert kitt.setting("DD_ABSENT", "fallback") == "fallback"
+    monkeypatch.delenv("DD_TEST_VAR")
+    assert kitt.setting("DD_TEST_VAR") == "from-file"
+    with pytest.raises(RuntimeError, match="DD_ABSENT"):
+        kitt.setting("DD_ABSENT")
+
+
+def test_env_overrides_reach_the_urls_and_models():
+    """KITT_URL / LLM_MODEL / LAYA_MODEL override the constants, end to end.
+
+    Run in a subprocess: the constants are read at import time, and reloading
+    the module in-process would hand every other module a fresh ServerError class.
+    """
+    env = {**os.environ, "KITT_URL": "http://mock:9999/", "LLM_MODEL": "mock-llm",
+           "LAYA_MODEL": "mock-laya"}
+    out = subprocess.run(
+        [sys.executable, "-c",
+         "from datadigger import kitt, llm; "
+         "print(kitt.LLM_URL); print(kitt.LAYA_URL); print(llm.MODEL); print(kitt.LAYA_MODEL)"],
+        env=env, capture_output=True, text=True, check=True, cwd=os.curdir)
+    assert out.stdout.split() == ["http://mock:9999/v1/chat/completions",
+                                  "http://mock:9999/v1/systemone", "mock-llm", "mock-laya"]
