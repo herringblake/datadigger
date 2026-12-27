@@ -9,8 +9,7 @@ from datadigger import preflight
 from datadigger.kitt import ServerError
 from test_datadigger import FakeAgent, FakeClient, q
 
-LLM_HEALTH = "http://kitt:8000/health"
-LAYA_HEALTH = "http://10.0.0.181:8001/health"
+KITT_HEALTH = "http://kitt:8000/health"
 
 
 class HealthReply(io.BytesIO):
@@ -20,7 +19,7 @@ class HealthReply(io.BytesIO):
 
 
 def health(monkeypatch, answers):
-    """Fake urlopen: each health URL gets a reply (bytes or exception). Records calls."""
+    """Fake urlopen: the health URL gets a reply (bytes or exception). Records calls."""
     sent = []
 
     def urlopen(url, timeout):
@@ -34,37 +33,34 @@ def health(monkeypatch, answers):
     return sent
 
 
-def test_check_probes_both_services_with_a_short_timeout(monkeypatch):
+def test_check_probes_the_server_with_a_short_timeout(monkeypatch):
     sent = health(monkeypatch, b'{"status":"ok"}')
-    assert len(preflight.check()) == 2
-    assert [url for url, _ in sent] == [LLM_HEALTH, LAYA_HEALTH]
+    assert len(preflight.check()) == 1
+    assert [url for url, _ in sent] == [KITT_HEALTH]
     assert all(timeout == preflight.HEALTH_TIMEOUT for _, timeout in sent)
 
 
-def test_one_dead_service_names_it_and_checks_the_other_too(monkeypatch):
-    sent = health(monkeypatch, {LLM_HEALTH: b'{"status":"ok"}',
-                                LAYA_HEALTH: urllib.error.URLError("timed out")})
+def test_a_dead_server_is_named(monkeypatch):
+    health(monkeypatch, urllib.error.URLError("timed out"))
     with pytest.raises(ServerError, match="preflight failed") as excinfo:
         preflight.check()
-    assert LAYA_HEALTH in str(excinfo.value) and LLM_HEALTH not in str(excinfo.value)
-    assert len(sent) == 2  # one message can name every dead server, so probe both first
+    assert KITT_HEALTH in str(excinfo.value)
 
 
-def test_every_service_answers_ok(monkeypatch):
+def test_the_server_answer_is_reported(monkeypatch):
     health(monkeypatch, b'{"status":"ok"}')
-    lines = preflight.check()
-    assert any("LLM" in line for line in lines) and any("Laya" in line for line in lines)
+    assert any("KITT" in line for line in preflight.check())
 
 
 def test_a_missing_health_route_still_counts_as_up(monkeypatch):
     """404 means no /health route, not a dead host; only transport failures fail."""
     health(monkeypatch, urllib.error.HTTPError("u", 404, "x", {}, io.BytesIO(b"")))
-    assert len(preflight.check()) == 2
+    assert len(preflight.check()) == 1
 
 
 def test_preflight_flag_stops_before_any_work(monkeypatch, tmp_path):
     def dead():
-        raise ServerError(f"preflight failed, model server unreachable:\n  Laya: {LAYA_HEALTH}")
+        raise ServerError(f"preflight failed, model server unreachable:\n  KITT: {KITT_HEALTH}")
 
     monkeypatch.setattr(datadigger.preflight, "check", dead)
     src = tmp_path / "in.txt"

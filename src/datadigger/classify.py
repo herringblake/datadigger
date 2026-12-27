@@ -1,13 +1,16 @@
-"""Step 2: answer the questions for each line with the Laya server on KITT."""
+"""Step 2: answer the questions for each line with Laya on KITT."""
 from collections.abc import Iterator
 from typing import Any
 
-from .kitt import LAYA_KEY, LAYA_URL, ServerError, post
+from .kitt import KIPP_KEY, LAYA_MODEL, LAYA_URL, ServerError, post
 
 
 class RemoteLaya:
     def predict(self, text: str, questions: dict) -> dict:
-        return post(LAYA_URL, {"state": text, "questions": questions}, LAYA_KEY)
+        # The KITT router needs the model name on every request; it routes
+        # /v1/systemone to the laya-bf16 preset.
+        return post(LAYA_URL, {"model": LAYA_MODEL, "state": text, "questions": questions},
+                    KIPP_KEY)
 
 
 def answer_confidence(answer: dict) -> float:

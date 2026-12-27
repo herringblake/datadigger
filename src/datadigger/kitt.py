@@ -6,13 +6,17 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-LLM_URL = "http://kitt:8000/v1/chat/completions"
-LAYA_URL = "http://10.0.0.181:8001/v1/systemone"
+HOST = "http://kitt:8000"
+LLM_URL = f"{HOST}/v1/chat/completions"
+LAYA_URL = f"{HOST}/v1/systemone"
+# The [laya-bf16] section in ../local-ai-box/config/models.ini is the canonical id;
+# the router requires it on every /v1/systemone request.
+LAYA_MODEL = "laya-bf16"
 
-# The Laya host has dropped connections since the move to its own box: outages
-# of 7-16 minutes and short up-windows. Transport failures get patient retries so
-# one run can ride out the gaps. A server that stays unreachable past the last
-# attempt still raises and stops the run.
+# KITT lazy-loads its models one at a time: a run swaps between the LLM and Laya,
+# and a swap can stall a request while a model loads. Transport failures get
+# patient retries so one run can ride out the gaps. A server that stays
+# unreachable past the last attempt still raises and stops the run.
 RETRY_ATTEMPTS = 12
 RETRY_BACKOFF = 10  # seconds, grows with each attempt, capped at RETRY_BACKOFF_CAP
 RETRY_BACKOFF_CAP = 60
@@ -25,8 +29,7 @@ class ServerError(RuntimeError):
         self.code = code
 
 
-KIPP_KEY = "KIPP_API_KEY"  # the LLM on KITT
-LAYA_KEY = "LAYA_API_KEY"  # Laya on its own host
+KIPP_KEY = "KIPP_API_KEY"  # the one key for every model on KITT
 
 
 def _key(name: str) -> str:
