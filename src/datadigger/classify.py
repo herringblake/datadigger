@@ -43,16 +43,25 @@ def status(answers: dict, questions: dict, min_confidence: float) -> str:
 
 def _answer(number: int, text: str, questions: dict, agent: Any, min_confidence: float) -> dict:
     """One line's row: answers plus status, or the error that stopped them."""
-    row = {"id": number, "text": text, "status": "error", "answers": {}, "error": None}
+    row = {"id": number, "text": text, "status": "error", "answers": {}, "error": None,
+           "oversized": False}
     try:
         out = agent.predict(text, questions)
         row["answers"] = out["answers"]
         row["status"] = status(out["answers"], questions, min_confidence)
     except Exception as exc:  # one bad line must not stop the run
-        # ...but a dead server or bad key must: only these statuses can be one line's fault
-        if isinstance(exc, ServerError) and exc.code not in (413, 500):
+        # ...but a dead server or bad key must. Laya rejects an oversized state
+        # with 400 "input ... is too large" (the state must fit one physical
+        # batch); that is the line's fault, not the run's. Any other 400 is a
+        # request-format bug that would fail every line the same way: stop.
+        oversized = isinstance(exc, ServerError) and (
+            exc.code == 413 or (exc.code == 400 and "too large" in str(exc)))
+        if not oversized and isinstance(exc, ServerError) and exc.code not in (413, 500):
             raise
         row["error"] = f"{type(exc).__name__}: {exc}"
+        # over the input limit means over the model's max: retrying can never
+        # succeed, so resubmit skips these lines
+        row["oversized"] = oversized
     return row
 
 
