@@ -33,12 +33,14 @@ on `fix/single-model-host`.
 
 ## Usability & programmatic output
 
-- [ ] **Structured export** — CSV/JSONL output with chosen categories
-  flattened per line, i.e. the "data that can be acted against
-  programmatically" goal from CLAUDE.md, beyond reading raw JSONL.
-- [ ] **Multi-pass analysis** — `pass_N` results are never compared. A
-  cross-pass diff ("what became categorized since the last pass") would show
-  whether the resubmit loop is converging.
+- [x] **Structured export** — done: `datadigger export --run DIR [--out FILE] [--pass N]`
+  writes a flat CSV — one row per line, a label and calibrated-confidence column per
+  question. Default merges all passes (latest non-error answer per line, first-seen order);
+  `--pass N` exports a single pass.
+- [x] **Multi-pass analysis** — done: `datadigger report --run DIR` prints per-pass counts
+  (with oversized), the pass-to-pass transition diff marking newly categorized lines, and a
+  final-state headline (unique lines, categorized %, remaining) — the convergence signal.
+  Both live in the new `report.py`; text is the cross-pass join key (ids are per-pass).
 - [ ] **Dashboard quality-of-life** — sort by status, show per-question
   confidence, and possibly manual category overrides that feed back into
   exports.
@@ -55,11 +57,10 @@ on `fix/single-model-host`.
   stays as a fixture or moves out; remove the stray
   `tests/__pycache__/test_zz_debug.*.pyc` (no matching source file).
 
-## Suggested order
+## Remaining (suggested order)
 
-1. Parallelize Laya classification (if files are big) **or** confidence gate
-   calibration (if classification quality is the concern) — whichever matches
-   the current pain.
-2. Structured export + multi-pass analysis together, as the "act on results"
-   change.
-3. The rest as opportunities arise.
+1. Dashboard quality-of-life — sort by status, confidence display, manual overrides.
+2. Config via env vars — URLs and model names as constants today; env overrides would
+   allow mock servers in tests and survive future host moves.
+3. Logging — replace stderr prints with a logger once diagnosis matters.
+4. Repo hygiene — `results/` fixture decision; stray `tests/__pycache__` entries.

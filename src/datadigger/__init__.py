@@ -3,11 +3,12 @@ import argparse
 import json
 import random
 import sys
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import preflight
+from . import preflight, report
 from .classify import RemoteLaya, classify
 from .dashboard import render
 from .kitt import ServerError
@@ -97,6 +98,51 @@ def _resubmit(args: argparse.Namespace, ask: Any, agent: Any) -> None:
     _process(lines, questions, out, args, ask, agent)
 
 
+def _export(args: argparse.Namespace, ask: Any, agent: Any) -> None:
+    found = report.passes(args.run)
+    if not found:
+        sys.exit(f"{args.run} holds no results")
+    if args.pass_num is not None:
+        wanted = [rows for name, rows in found if name == str(args.pass_num)]
+        if not wanted:
+            sys.exit(f"{args.run} has no pass {args.pass_num}")
+        rows = wanted[0]
+    else:
+        rows = report.merge([rows for _, rows in found])
+    text = report.to_csv(rows, report.questions_for(args.run))
+    if args.out:
+        args.out.write_text(text, encoding="utf-8")
+        print(args.out)
+    else:
+        sys.stdout.write(text)
+
+
+def _report(args: argparse.Namespace, ask: Any, agent: Any) -> None:
+    found = report.passes(args.run)
+    if not found:
+        sys.exit(f"{args.run} holds no results")
+    for name, rows in found:
+        counts = Counter(row["status"] for row in rows)
+        summary = ", ".join(f"{status}: {n}" for status, n in sorted(counts.items()))
+        oversized = sum(bool(row.get("oversized")) for row in rows)
+        note = f" ({oversized} oversized)" if oversized else ""
+        print(f"pass {name}: {len(rows)} lines — {summary}{note}")
+    for (name_a, rows_a), (name_b, rows_b) in zip(found, found[1:]):
+        moved = report.transitions(rows_a, rows_b)
+        if not moved:
+            continue
+        print(f"pass {name_a} -> pass {name_b} ({sum(moved.values())} lines re-evaluated):")
+        for (before, after), n in sorted(moved.items(), key=lambda item: -item[1]):
+            gained = "  <- newly categorized" if after == "categorized" != before else ""
+            print(f"  {before} -> {after}: {n}{gained}")
+    merged = report.merge([rows for _, rows in found])
+    counts = Counter(row["status"] for row in merged)
+    done = counts["categorized"]
+    print(f"final state: {len(merged)} unique lines — {done} categorized "
+          f"({done * 100 // len(merged)}%), {counts['uncategorized']} uncategorized, "
+          f"{counts['error']} error")
+
+
 def _positive(value: str) -> int:
     number = int(value)
     if number < 1:
@@ -126,8 +172,17 @@ def main(argv: list[str] | None = None, ask: Any = None, agent: Any = None) -> N
     again.add_argument("export", type=Path)
     again.add_argument("--run", type=Path, required=True)
     again.set_defaults(handler=_resubmit)
+    summary = commands.add_parser("report", help="summarize a run's passes and convergence")
+    summary.add_argument("--run", type=Path, required=True)
+    summary.set_defaults(handler=_report)
+    flatten = commands.add_parser("export", help="write a run's results as a flat CSV")
+    flatten.add_argument("--run", type=Path, required=True)
+    flatten.add_argument("--out", type=Path, help="write here instead of stdout")
+    flatten.add_argument("--pass", type=int, dest="pass_num", metavar="N",
+                         help="export only pass N instead of merging all passes")
+    flatten.set_defaults(handler=_export)
     args = parser.parse_args(argv)
-    if args.preflight:
+    if getattr(args, "preflight", False):
         # before any work: a dead server should cost seconds, not a full run's retries
         try:
             for line in preflight.check():

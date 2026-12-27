@@ -40,6 +40,20 @@ Open `DIR/dashboard.html`, select lines, click **Export selected**, then:
 
 Each resubmit uses the previous pass's questions plus the new ones and writes to `DIR/pass_N/`.
 
+Inspect a run without re-running anything:
+
+    uv run datadigger report --run DIR                      # per-pass counts, pass-to-pass
+                                                            # transitions, final state
+    uv run datadigger export --run DIR [--out FILE] [--pass N]
+                                                            # flat CSV: one row per line, a
+                                                            # label and confidence column per
+                                                            # question; merged latest-per-line
+                                                            # across passes (or --pass N for one)
+
+The report's transition diff and final-state line are the convergence signal: how many lines
+became categorized per pass and what is left. The export is the programmatic output — text
+joined across passes, categories flattened into columns, confidence as the calibrated max(p).
+
 | File | Contents |
 |---|---|
 | `1_questions.json` | questions used in this pass |
