@@ -102,14 +102,16 @@ def _export(args: argparse.Namespace, ask: Any, agent: Any) -> None:
     found = report.passes(args.run)
     if not found:
         sys.exit(f"{args.run} holds no results")
+    questions = report.questions_for(args.run)
     if args.pass_num is not None:
         wanted = [rows for name, rows in found if name == str(args.pass_num)]
         if not wanted:
             sys.exit(f"{args.run} has no pass {args.pass_num}")
-        rows = wanted[0]
+        rows = wanted[0]  # a single pass is a historical snapshot: no overrides
     else:
-        rows = report.merge([rows for _, rows in found])
-    text = report.to_csv(rows, report.questions_for(args.run))
+        rows = report.apply_overrides(report.merge([rows for _, rows in found]),
+                                      report.load_overrides(args.run), questions)
+    text = report.to_csv(rows, questions)
     if args.out:
         args.out.write_text(text, encoding="utf-8")
         print(args.out)
@@ -135,11 +137,15 @@ def _report(args: argparse.Namespace, ask: Any, agent: Any) -> None:
         for (before, after), n in sorted(moved.items(), key=lambda item: -item[1]):
             gained = "  <- newly categorized" if after == "categorized" != before else ""
             print(f"  {before} -> {after}: {n}{gained}")
-    merged = report.merge([rows for _, rows in found])
+    questions = report.questions_for(args.run)
+    merged = report.apply_overrides(report.merge([rows for _, rows in found]),
+                                    report.load_overrides(args.run), questions)
     counts = Counter(row["status"] for row in merged)
     done = counts["categorized"]
+    human = sum(any(a.get("human") for a in row["answers"].values()) for row in merged)
+    note = f", {human} by human override" if human else ""
     print(f"final state: {len(merged)} unique lines — {done} categorized "
-          f"({done * 100 // len(merged)}%), {counts['uncategorized']} uncategorized, "
+          f"({done * 100 // len(merged)}%{note}), {counts['uncategorized']} uncategorized, "
           f"{counts['error']} error")
 
 

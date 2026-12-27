@@ -72,20 +72,52 @@ def transitions(before: list[dict], after: list[dict]) -> Counter:
     return counts
 
 
+def load_overrides(run: Path) -> dict:
+    """The dashboard's overrides.json, if a human saved one into the run."""
+    path = run / "overrides.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def apply_overrides(rows: list[dict], overrides: dict, questions: dict) -> list[dict]:
+    """Fold a dashboard's human category picks into merged rows, in place.
+
+    A human pick replaces the model's answer for that choice question; a
+    non-"other" pick categorizes the line outright and clears its error — human
+    judgment bypasses the confidence gate, including for lines Laya could never
+    answer (oversized, failed). Unknown texts and non-choice questions are
+    ignored; picking only "other" leaves the status alone.
+    """
+    by_text = {row["text"]: row for row in rows}
+    for entry in overrides.get("overrides", []):
+        row = by_text.get(entry.get("text"))
+        if row is None:
+            continue
+        for qid, choice in (entry.get("answers") or {}).items():
+            if questions.get(qid, {}).get("type") == "choice":
+                row["answers"][qid] = {"choice": choice, "human": True}
+        if any(a.get("human") and a.get("choice") != "other" for a in row["answers"].values()):
+            row["status"] = "categorized"
+            row["error"] = None
+    return rows
+
+
 def to_csv(rows: list[dict], questions: dict) -> str:
     """Flattened results: one row per line, one label and confidence column per question."""
     buf = io.StringIO()
     writer = csv.writer(buf)
-    header = ["id", "status", "text"]
+    header = ["id", "status", "text", "override"]
     for qid in questions:
         header += [qid, f"{qid}_confidence"]
     writer.writerow(header)
     for row in rows:
-        line = [row["id"], row["status"], row["text"]]
+        line = [row["id"], row["status"], row["text"],
+                "yes" if any(a.get("human") for a in row["answers"].values()) else ""]
         for qid, spec in questions.items():
             answer = row["answers"].get(qid)
             if answer is None:
                 line += ["", ""]  # this pass's questions did not cover the line
+            elif answer.get("human"):
+                line += [label(spec, answer), ""]  # a human pick carries no probability
             else:
                 line += [label(spec, answer), round(answer_confidence(answer), 4)]
         writer.writerow(line)

@@ -59,7 +59,12 @@ on `fix/single-model-host`.
 
 ## Remaining (suggested order)
 
-1. Dashboard quality-of-life — sort by status, confidence display, manual overrides.
+1. ~~Dashboard quality-of-life~~ — done: sortable Status/Text/Answers headers, calibrated
+   confidence per answer (and average per category in the breakdown), and manual overrides:
+   per-row category pickers download `overrides.json`, which `report`/`export` fold in — a
+   human pick categorizes the line outright, bypassing the gate (including for oversized
+   lines Laya can never answer). CSV gains an `override` column; human answers carry no
+   confidence.
 2. Config via env vars — URLs and model names as constants today; env overrides would
    allow mock servers in tests and survive future host moves.
 3. Logging — replace stderr prints with a logger once diagnosis matters.

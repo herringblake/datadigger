@@ -34,7 +34,19 @@ them, since retrying can never succeed.
 
     uv run datadigger run data.txt [--out DIR] [--limit 10] [--sample 50] [--seed N] [--min-confidence 0.8] [--workers 4]
 
-Open `DIR/dashboard.html`, select lines, click **Export selected**, then:
+Open `DIR/dashboard.html`: click the Status/Text/Answers headers to sort, filter by status
+or text, and select lines to click **Export selected** for the resubmit loop. Answer cells
+show each answer's calibrated confidence (max p), and each question's breakdown shows the
+average confidence per category.
+
+To categorize a line by hand — including one Laya could never answer (oversized, failed) —
+pick its categories in the Override column and click **Download overrides**, then save the
+file as `DIR/overrides.json`. `report` and `export` fold those picks in: a human pick
+replaces the model's answer and categorizes the line outright, bypassing the confidence
+gate. The CSV marks overridden lines with an `override` column and leaves their confidence
+cell empty (a human pick carries no probability).
+
+To iterate on the remaining lines, select them, click **Export selected**, then:
 
     uv run datadigger resubmit export.json --run DIR
 
