@@ -4,6 +4,7 @@ import pytest
 import datadigger
 from datadigger.classify import classify, status
 from datadigger.dashboard import render
+from datadigger.kitt import ServerError
 from datadigger.llm import Question, QuestionSet, generate_questions
 
 
@@ -85,6 +86,35 @@ def test_score_and_noul_answers_do_not_categorize():
     answers = {"s": {"score": 1, "confidence": 0.99, "answer_confidence": 0.99},
                "n": {"noul": 0.9, "confidence": 0.99, "answer_confidence": 0.99}}
     assert status(answers, questions, 0.8) == "uncategorized"
+
+
+def test_parallel_classification_matches_serial():
+    """Workers change speed, not results: same rows, same order, same statuses."""
+    questions = generate_questions(["x"], 5, {}, FakeClient([q("a")]))
+    lines = ["bill me", "zebra", "boom", "bill again"]
+    serial = list(classify(lines, questions, FakeAgent(), 0.8))
+    parallel = list(classify(lines, questions, FakeAgent(), 0.8, workers=4))
+    assert parallel == serial
+
+
+def test_dead_server_stops_a_parallel_run():
+    """A fatal status raises even with workers, cancelling the lines not yet started."""
+    class Dead:
+        def predict(self, text, questions):
+            raise ServerError("unauthorized", 401)
+
+    with pytest.raises(RuntimeError):
+        list(classify(["x", "y", "z"], {}, Dead(), 0.8, workers=2))
+
+
+def test_workers_flag_runs_the_run(tmp_path):
+    src = tmp_path / "in.txt"
+    src.write_text("bill me\nzebra\n")
+    out = tmp_path / "run"
+    datadigger.main(["run", str(src), "--out", str(out), "--workers", "3"],
+                    FakeClient([q("a")]), FakeAgent())
+    rows = (out / "2_results.jsonl").read_text().splitlines()
+    assert [json.loads(r)["id"] for r in rows] == [0, 1]  # order survives the workers
 
 
 def test_resubmit_prompt_asks_for_a_choice_question():

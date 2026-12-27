@@ -28,7 +28,7 @@ plain HTTP. Lines over Laya's input limit are marked as errors.
 
 ## Use
 
-    uv run datadigger run data.txt [--out DIR] [--limit 10] [--sample 50] [--seed N] [--min-confidence 0.8]
+    uv run datadigger run data.txt [--out DIR] [--limit 10] [--sample 50] [--seed N] [--min-confidence 0.8] [--workers 4]
 
 Open `DIR/dashboard.html`, select lines, click **Export selected**, then:
 

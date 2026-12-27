@@ -6,13 +6,10 @@ on `fix/single-model-host`.
 
 ## Throughput & scale
 
-- [ ] **Parallelize Laya classification** — lines are classified strictly
-  serially, one HTTP round-trip each; real datasets mean hours. A small thread
-  pool is the biggest throughput win. Note: the KITT router runs
-  `--models-max 1` and `parallel = 1` for laya-bf16, so heavy concurrency just
-  queues at the router — modest parallelism (2–4 workers) plus the existing
-  retries is likely the sweet spot. Check the router's LLM `parallel = 2`
-  setting for Laya throughput expectations before building.
+- [x] **Parallelize Laya classification** — done: `classify(..., workers=N)` with a
+  `--workers` CLI flag (default 4), rows still yielded in line order. The router
+  queues them, so modest concurrency is the point; more workers only pile up at
+  the server.
 - [ ] **Skip known-bad lines on resubmit** — lines over Laya's input limit get
   a 413 per line, per pass, forever. Flag them once (e.g., a `skip` marker in
   `2_results.jsonl`) and don't resend them.

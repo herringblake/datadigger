@@ -1,5 +1,7 @@
 """Step 2: answer the questions for each line with Laya on KITT."""
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from typing import Any
 
 from .kitt import KIPP_KEY, LAYA_MODEL, LAYA_URL, ServerError, post
@@ -39,17 +41,39 @@ def status(answers: dict, questions: dict, min_confidence: float) -> str:
     return "uncategorized"
 
 
+def _answer(number: int, text: str, questions: dict, agent: Any, min_confidence: float) -> dict:
+    """One line's row: answers plus status, or the error that stopped them."""
+    row = {"id": number, "text": text, "status": "error", "answers": {}, "error": None}
+    try:
+        out = agent.predict(text, questions)
+        row["answers"] = out["answers"]
+        row["status"] = status(out["answers"], questions, min_confidence)
+    except Exception as exc:  # one bad line must not stop the run
+        # ...but a dead server or bad key must: only these statuses can be one line's fault
+        if isinstance(exc, ServerError) and exc.code not in (413, 500):
+            raise
+        row["error"] = f"{type(exc).__name__}: {exc}"
+    return row
+
+
 def classify(lines: list[str], questions: dict, agent: Any,
-             min_confidence: float) -> Iterator[dict]:
-    for number, text in enumerate(lines):
-        row = {"id": number, "text": text, "status": "error", "answers": {}, "error": None}
-        try:
-            out = agent.predict(text, questions)
-            row["answers"] = out["answers"]
-            row["status"] = status(out["answers"], questions, min_confidence)
-        except Exception as exc:  # one bad line must not stop the run
-            # ...but a dead server or bad key must: only these statuses can be one line's fault
-            if isinstance(exc, ServerError) and exc.code not in (413, 500):
-                raise
-            row["error"] = f"{type(exc).__name__}: {exc}"
-        yield row
+             min_confidence: float, workers: int = 1) -> Iterator[dict]:
+    """Answer the questions for each line, yielding rows in line order.
+
+    ``workers`` answers several lines at once; the KITT router queues them, so
+    modest concurrency is the point — more workers only pile up at the server.
+    A fatal server failure still stops the run: it raises as its line comes up
+    and lines that have not started are cancelled.
+    """
+    if workers <= 1:
+        for number, text in enumerate(lines):
+            yield _answer(number, text, questions, agent, min_confidence)
+        return
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        answer = partial(_answer, questions=questions, agent=agent,
+                         min_confidence=min_confidence)
+        for row in pool.map(answer, range(len(lines)), lines):
+            yield row
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
