@@ -58,10 +58,34 @@ def _run(args: argparse.Namespace, ask: Any, agent: Any) -> None:
     _process(lines, questions, out, args, ask, agent)
 
 
+def _oversized_texts(run: Path) -> set[str]:
+    """Texts that already hit Laya's input limit somewhere in this run's history.
+
+    The limit is the model's max, so these lines can never be categorized and
+    resubmitting them would only burn another request per pass.
+    """
+    bad: set[str] = set()
+    paths = [run / "2_results.jsonl", *sorted(run.glob("pass_*/2_results.jsonl"))]
+    for path in paths:
+        for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+            row = json.loads(line)
+            if row.get("oversized"):
+                bad.add(row["text"])
+    return bad
+
+
 def _resubmit(args: argparse.Namespace, ask: Any, agent: Any) -> None:
     lines = json.loads(args.export.read_text(encoding="utf-8"))["lines"]
     if not lines:
         sys.exit("the export holds no lines")
+    bad = _oversized_texts(args.run)
+    kept = [t for t in lines if t not in bad]
+    if len(kept) != len(lines):
+        print(f"skipped {len(lines) - len(kept)} line(s) over Laya's input limit",
+              file=sys.stderr)
+        if not kept:
+            sys.exit("every exported line is over Laya's input limit")
+        lines = kept
     passes = sorted(args.run.glob("pass_*"), key=lambda p: int(p.name.split("_")[1]))
     last = passes[-1] if passes else args.run
     questions = json.loads((last / "1_questions.json").read_text(encoding="utf-8"))

@@ -24,7 +24,11 @@ and `kitt.py` (`LAYA_MODEL`) — update those constants if a server-side model i
 The KITT router requires the model name on every Laya request; the datadigger sends it.
 
 Every line is sent to Laya on KITT, and a sample (`--sample`, default 50) to the LLM, over
-plain HTTP. Lines over Laya's input limit are marked as errors.
+plain HTTP. Laya's input limit is the `batch-size` of its `laya-bf16` preset in
+`../local-ai-box/config/models.ini` (8192 tokens, the model's max): the systemone endpoint
+needs a whole state in one physical batch. Lines over the limit are marked as errors and
+excluded from resubmission — the dashboard disables their checkbox and `resubmit` skips
+them, since retrying can never succeed.
 
 ## Use
 

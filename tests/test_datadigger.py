@@ -129,6 +129,15 @@ def test_dashboard_escapes_hostile_input():
     assert evil not in page and "<img" not in page
 
 
+def test_dashboard_disables_oversized_rows():
+    """An oversized line can never be categorized: no checkbox to select it."""
+    row = {"id": 0, "text": "x", "status": "error", "answers": {}, "error": "too large",
+           "oversized": True}
+    assert "<input type=checkbox disabled" in render([row], {})
+    normal = render([{"id": 0, "text": "y", "status": "categorized", "answers": {}, "error": None}], {})
+    assert "<input type=checkbox disabled" not in normal
+
+
 def test_run_then_resubmit(tmp_path):
     src = tmp_path / "in.txt"
     src.write_text("bill me\n\nzebra\n")
@@ -142,3 +151,21 @@ def test_run_then_resubmit(tmp_path):
     rows = (out / "pass_2" / "2_results.jsonl").read_text().splitlines()
     assert [json.loads(r)["text"] for r in rows] == ["zebra"]
     assert set(json.loads((out / "pass_2" / "1_questions.json").read_text())) == {"a"}
+
+
+def test_resubmit_skips_oversized_lines(tmp_path):
+    """Lines that hit Laya's input limit can never be categorized; resubmit
+    drops them even if the export somehow carries them."""
+    src = tmp_path / "in.txt"
+    src.write_text("bill me\nzebra\n")
+    out = tmp_path / "run"
+    datadigger.main(["run", str(src), "--out", str(out)], FakeClient([q("a")]), FakeAgent())
+    results = out / "2_results.jsonl"  # mark the zebra row oversized, as a 400 would
+    rows = [json.loads(r) for r in results.read_text().splitlines()]
+    rows[1]["oversized"] = True
+    results.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    export = tmp_path / "export.json"
+    export.write_text(json.dumps({"lines": ["zebra", "bill me"]}))
+    datadigger.main(["resubmit", str(export), "--run", str(out)], FakeClient([q("n")]), FakeAgent())
+    passed = [json.loads(r)["text"] for r in (out / "pass_2" / "2_results.jsonl").read_text().splitlines()]
+    assert passed == ["bill me"]

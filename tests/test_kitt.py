@@ -24,8 +24,13 @@ def reply(monkeypatch, body):
     return sent
 
 
-def http_error(code):
-    return urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(b'{"detail":"nope"}'))
+def http_error(code, detail='{"detail":"nope"}'):
+    return urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(detail.encode()))
+
+
+def oversized_error():
+    """What KITT's /v1/systemone returns for a state over the physical batch."""
+    return http_error(400, '{"error":{"message":"input (9000 tokens) is too large to process"}}')
 
 
 @pytest.fixture(autouse=True)
@@ -73,10 +78,31 @@ def test_missing_key_is_reported(monkeypatch, tmp_path):
         RemoteLaya().predict("line", {})
 
 
-def test_line_too_large_is_a_row_error(monkeypatch):
+def test_line_too_large_is_marked_oversized(monkeypatch):
+    """Laya rejects an oversized state with 400 'too large': a row error, not a dead run."""
+    reply(monkeypatch, oversized_error())
+    row = next(classify(["x"], {}, RemoteLaya(), 0.8))
+    assert row["status"] == "error" and row["oversized"] and "too large" in row["error"]
+
+
+def test_413_counts_as_oversized(monkeypatch):
+    reply(monkeypatch, http_error(413))
+    row = next(classify(["x"], {}, RemoteLaya(), 0.8))
+    assert row["status"] == "error" and row["oversized"]
+
+
+def test_server_error_is_a_row_error(monkeypatch):
     reply(monkeypatch, http_error(500))
     row = next(classify(["x"], {}, RemoteLaya(), 0.8))
-    assert row["status"] == "error" and "nope" in row["error"]
+    assert row["status"] == "error" and not row["oversized"] and "nope" in row["error"]
+
+
+def test_other_400s_stop_the_run(monkeypatch):
+    """A 400 that is not an oversized input is a request-format bug: every line
+    would fail the same way, so fail fast instead of marking them all bad."""
+    reply(monkeypatch, http_error(400))
+    with pytest.raises(RuntimeError):
+        list(classify(["x"], {}, RemoteLaya(), 0.8))
 
 
 @pytest.mark.parametrize("failure", [http_error(401), urllib.error.URLError("down")])

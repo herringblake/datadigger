@@ -10,9 +10,13 @@ on `fix/single-model-host`.
   `--workers` CLI flag (default 4), rows still yielded in line order. The router
   queues them, so modest concurrency is the point; more workers only pile up at
   the server.
-- [ ] **Skip known-bad lines on resubmit** — lines over Laya's input limit get
-  a 413 per line, per pass, forever. Flag them once (e.g., a `skip` marker in
-  `2_results.jsonl`) and don't resend them.
+- [x] **Skip known-bad lines on resubmit** — done: lines over Laya's input limit are
+  marked `oversized` in `2_results.jsonl`, the dashboard disables their checkbox, and
+  `resubmit` skips them (with a count on stderr). Findings while doing this: the
+  systemone endpoint rejects oversized states with **400** "input ... is too large"
+  (not 413 — the old code would have stopped the run on the first long line), and the
+  binding limit is the preset's **batch-size**, not ctx-size; the `laya-bf16` preset in
+  `local-ai-box` now runs `-c/-b/-ub 8192` like the old dedicated service.
 
 ## Output quality
 

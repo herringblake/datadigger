@@ -9,8 +9,8 @@ td,th{border-bottom:1px solid #ddd;padding:4px 8px;text-align:left;vertical-alig
 
 SCRIPT = """const rows=[...document.querySelectorAll('tbody.rows tr')];
 filter.oninput=()=>rows.forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(filter.value.toLowerCase()));
-all.onchange=()=>rows.forEach(r=>{if(!r.hidden)r.querySelector('input').checked=all.checked});
-exportBtn.onclick=()=>{const lines=rows.filter(r=>r.querySelector('input').checked).map(r=>JSON.parse(r.dataset.text));
+all.onchange=()=>rows.forEach(r=>{if(!r.hidden){const b=r.querySelector('input');if(!b.disabled)b.checked=all.checked}});
+exportBtn.onclick=()=>{const lines=rows.filter(r=>{const b=r.querySelector('input');return !b.disabled&&b.checked}).map(r=>JSON.parse(r.dataset.text));
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({lines})],{type:'application/json'}));
 a.download='export.json';a.click()};"""
 
@@ -37,7 +37,11 @@ def _breakdown(qid: str, spec: dict, results: list[dict]) -> str:
 def _row(r: dict, questions: dict) -> str:
     shown = r["error"] or ", ".join(
         f"{qid}={label(questions[qid], a)}" for qid, a in r["answers"].items())
-    return (f'<tr data-text="{escape(json.dumps(r["text"]))}"><td><input type=checkbox></td>'
+    # oversized lines are over the model's max: no checkbox, they can never be
+    # categorized, and resubmitting them would only burn another request
+    box = ("<input type=checkbox disabled title='over Laya input limit; can never be categorized'>"
+           if r.get("oversized") else "<input type=checkbox>")
+    return (f'<tr data-text="{escape(json.dumps(r["text"]))}"><td>{box}</td>'
             f"<td>{r['status']}</td><td>{escape(r['text'])}</td><td>{escape(shown)}</td></tr>")
 
 
