@@ -29,7 +29,7 @@ def _process(lines: list[str], questions: dict, out: Path, args: argparse.Namesp
     agent = agent or RemoteLaya()
     results = []
     with (out / "2_results.jsonl").open("w", encoding="utf-8") as sink:
-        for row in classify(lines, questions, agent, args.min_confidence):
+        for row in classify(lines, questions, agent, args.min_confidence, args.workers):
             sink.write(json.dumps(row) + "\n")
             sink.flush()
             results.append(row)
@@ -87,6 +87,9 @@ def main(argv: list[str] | None = None, ask: Any = None, agent: Any = None) -> N
     common.add_argument("--seed", type=int)
     common.add_argument("--min-confidence", type=float, default=0.8,
                         help="choice confidence (0-1) needed to count a line as categorized")
+    common.add_argument("--workers", type=_positive, default=4,
+                        help="lines answered by Laya at once (the router queues them, so "
+                        "more workers mostly just wait)")
     common.add_argument("--preflight", action="store_true",
                         help="GET /health on both model servers first and fail fast if one is unreachable")
     parser = argparse.ArgumentParser(prog="datadigger", description=__doc__)
