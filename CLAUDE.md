@@ -43,4 +43,6 @@ The primary purpose of this is to present a stream of unstructured data for anal
 `src/datadigger/`: `__init__.py` (CLI and pass orchestration), `llm.py` (LLM questions, converted to Laya's format), `kitt.py` (HTTP to KITT, which serves both the LLM and Laya under one `KIPP_API_KEY`),
 `classify.py` (Laya request per line, status rule), `dashboard.py` (static HTML; its Export button feeds `resubmit`).
 - Tests inject a fake `ask` function and Laya agent through `main(argv, client, agent)`; no network needed.
-- KITT's Laya (`llama-server`) returns no `route`: a choice answer counts when its `confidence` reaches `--min-confidence`. KITT setup: `../local-ai-box`.
+- KITT's Laya (`llama-server`) returns no `route` and no `answer_confidence`: a choice answer
+  counts when its calibrated max(p) reaches `--min-confidence` (computed from the answer's
+  probabilities). KITT setup: `../local-ai-box`.

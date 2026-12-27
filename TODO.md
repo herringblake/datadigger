@@ -20,12 +20,12 @@ on `fix/single-model-host`.
 
 ## Output quality
 
-- [ ] **Confidence gate calibration** — the live KITT router returns
-  `confidence` but not `answer_confidence`, so the `--min-confidence` gate
-  (default 0.8) runs on the entropy-based fallback, which understates clear
-  answers on many-option questions. Options: retune the default, ask Laya
-  differently, or handle a missing `answer_confidence` explicitly instead of
-  via silent fallback in `classify.answer_confidence()`.
+- [x] **Confidence gate calibration** — done: the gate now reads Laya's calibrated max(p),
+  computed from the answer's `probabilities` when the server omits `answer_confidence`
+  (KITT's systemone does). Calibrated against the Dec 9 run's 150 answers: `answer_confidence`
+  equals max(p) exactly, and at the 0.8 gate the entropy fallback classified only 4 lines
+  where max(p) classifies 19 — clear answers (max(p) 0.80–0.88) that entropy normalization
+  drags under the gate. Default `--min-confidence` stays 0.8; it was chosen for max(p).
 - [ ] **Prompt/iteration tuning for the resubmit loop** — in the sample run
   (`results/`), 115/150 lines stayed uncategorized after pass 1. The
   follow-up-question prompt could show the LLM the probabilities it got back

@@ -48,7 +48,8 @@ Each resubmit uses the previous pass's questions plus the new ones and writes to
 | `dashboard.html` | breakdown per question |
 
 A line is **categorized** when at least one `choice` question has an answer other than `other`
-whose calibrated confidence (`answer_confidence`, Laya's max(p)) reaches `--min-confidence`,
+whose calibrated confidence — Laya's max(p), read from `answer_confidence` when reported and
+otherwise computed from the answer's probabilities — reaches `--min-confidence`,
 **error** when Laya rejects or fails on it, and otherwise **uncategorized**. Score and noul
 answers deliberately do not count: scores rate an attribute rather than place the line in a
 category, and noul checks are confident on nearly every line, so counting them would mark
