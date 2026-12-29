@@ -1,8 +1,10 @@
 # datadigger
 
-Classifies a newline-delimited text file. An LLM writes the evaluation questions,
+Classifies a newline-delimited text file. An LLM writes the evaluation questions, a System One model like 
 [Laya](https://github.com/NandhaKishorM/laya) answers them for every line, and the LLM writes
 more questions for the lines that were missed.
+
+One important features is that this process isn't bound to cloud based inferrence. This allows the process to run in a local environment to prevent the risk of leaking sensitive information.
 
 The LLM and System One providers are configured independently. Each provider has its own
 base URL, model id, and API key:
