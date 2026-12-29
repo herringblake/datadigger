@@ -5,9 +5,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from .kitt import KIPP_KEY, LLM_URL, post
+from .kitt import KIPP_KEY, LLM_URL, post, setting
 
-MODEL = "qwen4-35b"
+# `qwen4-35b` is the canonical [section] name in ../local-ai-box/config/models.ini;
+# LLM_MODEL overrides it for a renamed server or a mock in tests.
+MODEL = setting("LLM_MODEL", "qwen4-35b")
 
 SYSTEM = """You design questions for a small text classifier that reads one line at a time.
 Question types:

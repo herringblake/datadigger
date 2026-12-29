@@ -47,10 +47,11 @@ on `fix/single-model-host`.
 
 ## Ops & hygiene
 
-- [ ] **Config via env vars** — URLs and model names are still constants in
-  `kitt.py`/`llm.py`. Env overrides would allow pointing at mock servers in
-  tests and surviving future host moves (the Laya relocation was exactly such
-  a move).
+- [x] **Config via env vars** — done: `KITT_URL`, `LLM_MODEL` and `LAYA_MODEL`
+  override the defaults (`http://kitt:8000`, `qwen4-35b`, `laya-bf16`) via the
+  same env-then-`./env` lookup the key already used (`kitt.setting`); the
+  preflight health URL follows `KITT_URL` automatically. Covered by a precedence
+  test and a subprocess test that the overrides reach the URLs end to end.
 - [ ] **Logging** — all output is `print` to stderr; a real logger with levels
   would help distinguish slow model swaps from dead servers.
 - [ ] **Repo hygiene** — decide whether the committed `results/` sample data
@@ -65,7 +66,7 @@ on `fix/single-model-host`.
    human pick categorizes the line outright, bypassing the gate (including for oversized
    lines Laya can never answer). CSV gains an `override` column; human answers carry no
    confidence.
-2. Config via env vars — URLs and model names as constants today; env overrides would
-   allow mock servers in tests and survive future host moves.
+2. ~~Config via env vars~~ — done: `KITT_URL`/`LLM_MODEL`/`LAYA_MODEL` env overrides
+   (see Ops & hygiene above); mock servers in tests no longer need code changes.
 3. Logging — replace stderr prints with a logger once diagnosis matters.
 4. Repo hygiene — `results/` fixture decision; stray `tests/__pycache__` entries.
