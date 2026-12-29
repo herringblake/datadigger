@@ -1,26 +1,26 @@
-"""Step 2: answer the questions for each line with Laya on KITT."""
+"""Step 2: answer the questions for each line with the System One provider."""
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from typing import Any
 
-from .kitt import KIPP_KEY, LAYA_MODEL, LAYA_URL, ServerError, post
+from .providers import ServerError, post, system_one_provider
 
 
 class RemoteLaya:
     def predict(self, text: str, questions: dict) -> dict:
-        # The KITT router needs the model name on every request; it routes
-        # /v1/systemone to the laya-bf16 preset.
-        return post(LAYA_URL, {"model": LAYA_MODEL, "state": text, "questions": questions},
-                    KIPP_KEY)
+        provider = system_one_provider()
+        return post(provider.url, {
+            "model": provider.model, "state": text, "questions": questions,
+        }, provider.key_name)
 
 
 def answer_confidence(answer: dict) -> float:
     """The calibrated confidence for an answer: Laya's max(p).
 
-    The old laya-serve reported it as ``answer_confidence``; KITT's systemone
-    endpoint does not, so it is computed from the answer's ``probabilities`` —
-    verified identical to the reported values on historical answers. The
+    The old laya-serve reported it as ``answer_confidence``; some System One
+    endpoints do not, so it is computed from the answer's ``probabilities``.
+    The
     entropy-based ``confidence`` field is the last resort: it is normalised by
     the option count and so understates clear answers on questions with many
     options.
@@ -78,8 +78,8 @@ def classify(lines: list[str], questions: dict, agent: Any,
              min_confidence: float, workers: int = 1) -> Iterator[dict]:
     """Answer the questions for each line, yielding rows in line order.
 
-    ``workers`` answers several lines at once; the KITT router queues them, so
-    modest concurrency is the point — more workers only pile up at the server.
+    ``workers`` answers several lines at once; a provider may queue them, so
+    modest concurrency is the point. More workers only pile up at the server.
     A fatal server failure still stops the run: it raises as its line comes up
     and lines that have not started are cancelled.
     """

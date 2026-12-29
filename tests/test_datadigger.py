@@ -4,7 +4,7 @@ import pytest
 import datadigger
 from datadigger.classify import answer_confidence, classify, status
 from datadigger.dashboard import render
-from datadigger.kitt import ServerError
+from datadigger.providers import ServerError
 from datadigger.llm import Question, QuestionSet, generate_questions
 
 
@@ -79,8 +79,8 @@ def test_status_gates_on_calibrated_answer_confidence():
 
 
 def test_status_reads_max_probability_when_the_server_reports_no_answer_confidence():
-    """KITT's systemone reports no answer_confidence; max(p) over the answer's
-    probabilities is the calibrated metric the gate was designed around."""
+    """Some System One endpoints report no answer_confidence; max(p) over the
+    answer's probabilities is the calibrated metric the gate was designed around."""
     questions = generate_questions(["x"], 5, {}, FakeClient([q("a")]))
     clear = {"a": {"choice": "billing", "confidence": 0.55,
                    "probabilities": {"billing": 0.9, "zebra": 0.05, "c": 0.02,

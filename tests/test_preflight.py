@@ -6,10 +6,25 @@ import pytest
 
 import datadigger
 from datadigger import preflight
-from datadigger.kitt import ServerError
+from datadigger.providers import ServerError
 from test_datadigger import FakeAgent, FakeClient, q
 
-KITT_HEALTH = "http://kitt:8000/health"
+LLM_HEALTH = "http://llm.mock:8000/health"
+SYSTEM_ONE_HEALTH = "http://system-one.mock:8000/health"
+
+
+@pytest.fixture(autouse=True)
+def provider_settings(monkeypatch):
+    settings = {
+        "LLM_PROVIDER_URL": "http://llm.mock:8000",
+        "LLM_MODEL": "mock-llm",
+        "LLM_API_KEY": "llm-key",
+        "SYSTEM_ONE_PROVIDER_URL": "http://system-one.mock:8000",
+        "SYSTEM_ONE_MODEL": "mock-system-one",
+        "SYSTEM_ONE_API_KEY": "system-one-key",
+    }
+    for name, value in settings.items():
+        monkeypatch.setenv(name, value)
 
 
 class HealthReply(io.BytesIO):
@@ -33,34 +48,46 @@ def health(monkeypatch, answers):
     return sent
 
 
-def test_check_probes_the_server_with_a_short_timeout(monkeypatch):
-    sent = health(monkeypatch, b'{"status":"ok"}')
-    assert len(preflight.check()) == 1
-    assert [url for url, _ in sent] == [KITT_HEALTH]
+def test_check_probes_each_provider_with_a_short_timeout(monkeypatch):
+    sent = health(monkeypatch, {
+        LLM_HEALTH: b'{"status":"ok"}',
+        SYSTEM_ONE_HEALTH: b'{"status":"ok"}',
+    })
+    assert len(preflight.check()) == 2
+    assert [url for url, _ in sent] == [LLM_HEALTH, SYSTEM_ONE_HEALTH]
     assert all(timeout == preflight.HEALTH_TIMEOUT for _, timeout in sent)
 
 
-def test_a_dead_server_is_named(monkeypatch):
+def test_a_dead_provider_is_named(monkeypatch):
     health(monkeypatch, urllib.error.URLError("timed out"))
     with pytest.raises(ServerError, match="preflight failed") as excinfo:
         preflight.check()
-    assert KITT_HEALTH in str(excinfo.value)
+    assert LLM_HEALTH in str(excinfo.value)
+    assert SYSTEM_ONE_HEALTH in str(excinfo.value)
 
 
-def test_the_server_answer_is_reported(monkeypatch):
-    health(monkeypatch, b'{"status":"ok"}')
-    assert any("KITT" in line for line in preflight.check())
+def test_the_provider_answers_are_reported(monkeypatch):
+    health(monkeypatch, {
+        LLM_HEALTH: b'{"status":"ok"}',
+        SYSTEM_ONE_HEALTH: b'{"status":"ok"}',
+    })
+    lines = preflight.check()
+    assert any("LLM" in line for line in lines)
+    assert any("System One" in line for line in lines)
 
 
 def test_a_missing_health_route_still_counts_as_up(monkeypatch):
     """404 means no /health route, not a dead host; only transport failures fail."""
-    health(monkeypatch, urllib.error.HTTPError("u", 404, "x", {}, io.BytesIO(b"")))
-    assert len(preflight.check()) == 1
+    health(monkeypatch, {
+        LLM_HEALTH: urllib.error.HTTPError("u", 404, "x", {}, io.BytesIO(b"")),
+        SYSTEM_ONE_HEALTH: urllib.error.HTTPError("u", 404, "x", {}, io.BytesIO(b"")),
+    })
+    assert len(preflight.check()) == 2
 
 
 def test_preflight_flag_stops_before_any_work(monkeypatch, tmp_path):
     def dead():
-        raise ServerError(f"preflight failed, model server unreachable:\n  KITT: {KITT_HEALTH}")
+        raise ServerError(f"preflight failed, model providers unreachable:\n  LLM: {LLM_HEALTH}")
 
     monkeypatch.setattr(datadigger.preflight, "check", dead)
     src = tmp_path / "in.txt"
@@ -69,7 +96,7 @@ def test_preflight_flag_stops_before_any_work(monkeypatch, tmp_path):
     with pytest.raises(SystemExit):
         datadigger.main(["run", str(src), "--out", str(out), "--preflight"],
                         FakeClient([q("a")]), FakeAgent())
-    assert not out.exists()  # failed before touching the filesystem or the servers
+    assert not out.exists()  # failed before touching the filesystem or the providers
 
 
 def test_preflight_flag_runs_on_when_all_up(monkeypatch, tmp_path):

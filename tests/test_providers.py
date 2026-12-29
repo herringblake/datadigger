@@ -1,16 +1,34 @@
 import io
 import json
-import os
-import subprocess
-import sys
 import urllib.error
 import urllib.request
 
 import pytest
 
-from datadigger import kitt
+from datadigger import providers
 from datadigger.classify import RemoteLaya, classify
 from datadigger.llm import ask_llm
+
+
+@pytest.fixture(autouse=True)
+def provider_settings(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    settings = {
+        "LLM_PROVIDER_URL": "http://llm.mock:8000/",
+        "LLM_MODEL": "mock-llm",
+        "LLM_API_KEY": "llm-key",
+        "SYSTEM_ONE_PROVIDER_URL": "http://system-one.mock:8000/",
+        "SYSTEM_ONE_MODEL": "mock-system-one",
+        "SYSTEM_ONE_API_KEY": "system-one-key",
+    }
+    for name, value in settings.items():
+        monkeypatch.setenv(name, value)
+
+
+@pytest.fixture(autouse=True)
+def no_backoff_sleep(monkeypatch):
+    """Retries still happen in tests, they just do not wait."""
+    monkeypatch.setattr(providers, "RETRY_BACKOFF", 0)
 
 
 def reply(monkeypatch, body):
@@ -32,29 +50,17 @@ def http_error(code, detail='{"detail":"nope"}'):
 
 
 def oversized_error():
-    """What KITT's /v1/systemone returns for a state over the physical batch."""
+    """What a System One endpoint returns for a state over the physical batch."""
     return http_error(400, '{"error":{"message":"input (9000 tokens) is too large to process"}}')
 
 
-@pytest.fixture(autouse=True)
-def keys(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("KIPP_API_KEY", raising=False)
-    (tmp_path / "env").write_text("KIPP_API_KEY=k1\n")
-
-
-@pytest.fixture(autouse=True)
-def no_backoff_sleep(monkeypatch):
-    """Retries still happen in tests, they just do not wait."""
-    monkeypatch.setattr(kitt, "RETRY_BACKOFF", 0)
-
-
-def test_ask_llm(monkeypatch):
+def test_ask_llm_uses_the_llm_provider(monkeypatch):
     content = json.dumps({"questions": [{"id": "a", "type": "noul", "instructions": "?", "options": []}]})
     sent = reply(monkeypatch, {"choices": [{"finish_reason": "stop", "message": {"content": content}}]})
     assert ask_llm("hi").questions[0].id == "a"
-    assert sent[0].full_url == "http://kitt:8000/v1/chat/completions"
-    assert sent[0].get_header("Authorization") == "Bearer k1"
+    assert sent[0].full_url == "http://llm.mock:8000/v1/chat/completions"
+    assert sent[0].get_header("Authorization") == "Bearer llm-key"
+    assert json.loads(sent[0].data)["model"] == "mock-llm"
 
 
 def test_ask_llm_cut_off(monkeypatch):
@@ -63,21 +69,20 @@ def test_ask_llm_cut_off(monkeypatch):
         ask_llm("hi")
 
 
-def test_remote_laya(monkeypatch):
+def test_remote_laya_uses_the_system_one_provider(monkeypatch):
     sent = reply(monkeypatch, {"answers": {}, "usage": {}})
     RemoteLaya().predict("line", {"q": {}})
-    assert sent[0].full_url == "http://kitt:8000/v1/systemone"
-    assert sent[0].get_header("Authorization") == "Bearer k1"
-    # the KITT router requires the model name on every /v1/systemone request
+    assert sent[0].full_url == "http://system-one.mock:8000/v1/systemone"
+    assert sent[0].get_header("Authorization") == "Bearer system-one-key"
     assert json.loads(sent[0].data) == {
-        "model": "laya-bf16", "state": "line", "questions": {"q": {}}}
+        "model": "mock-system-one", "state": "line", "questions": {"q": {}}}
 
 
 def test_missing_key_is_reported(monkeypatch, tmp_path):
     reply(monkeypatch, {"answers": {}, "usage": {}})
-    monkeypatch.delenv("KIPP_API_KEY", raising=False)
+    monkeypatch.delenv("SYSTEM_ONE_API_KEY")
     (tmp_path / "env").write_text("")
-    with pytest.raises(RuntimeError, match="KIPP_API_KEY"):
+    with pytest.raises(RuntimeError, match="SYSTEM_ONE_API_KEY"):
         RemoteLaya().predict("line", {})
 
 
@@ -133,27 +138,35 @@ def test_transient_outage_is_retried(monkeypatch):
 def test_setting_reads_env_then_file_then_default(monkeypatch, tmp_path):
     monkeypatch.setenv("DD_TEST_VAR", "from-env")
     (tmp_path / "env").write_text("DD_TEST_VAR=from-file\nDD_FILE_ONLY=from-file\n")
-    assert kitt.setting("DD_TEST_VAR") == "from-env"
-    assert kitt.setting("DD_FILE_ONLY") == "from-file"
-    assert kitt.setting("DD_ABSENT", "fallback") == "fallback"
+    assert providers.setting("DD_TEST_VAR") == "from-env"
+    assert providers.setting("DD_FILE_ONLY") == "from-file"
+    assert providers.setting("DD_ABSENT", "fallback") == "fallback"
     monkeypatch.delenv("DD_TEST_VAR")
-    assert kitt.setting("DD_TEST_VAR") == "from-file"
+    assert providers.setting("DD_TEST_VAR") == "from-file"
     with pytest.raises(RuntimeError, match="DD_ABSENT"):
-        kitt.setting("DD_ABSENT")
+        providers.setting("DD_ABSENT")
 
 
-def test_env_overrides_reach_the_urls_and_models():
-    """KITT_URL / LLM_MODEL / LAYA_MODEL override the constants, end to end.
-
-    Run in a subprocess: the constants are read at import time, and reloading
-    the module in-process would hand every other module a fresh ServerError class.
-    """
-    env = {**os.environ, "KITT_URL": "http://mock:9999/", "LLM_MODEL": "mock-llm",
-           "LAYA_MODEL": "mock-laya"}
-    out = subprocess.run(
-        [sys.executable, "-c",
-         "from datadigger import kitt, llm; "
-         "print(kitt.LLM_URL); print(kitt.LAYA_URL); print(llm.MODEL); print(kitt.LAYA_MODEL)"],
-        env=env, capture_output=True, text=True, check=True, cwd=os.curdir)
-    assert out.stdout.split() == ["http://mock:9999/v1/chat/completions",
-                                  "http://mock:9999/v1/systemone", "mock-llm", "mock-laya"]
+def test_provider_settings_can_come_from_the_env_file(monkeypatch, tmp_path):
+    names = (
+        "LLM_PROVIDER_URL", "LLM_MODEL", "LLM_API_KEY",
+        "SYSTEM_ONE_PROVIDER_URL", "SYSTEM_ONE_MODEL", "SYSTEM_ONE_API_KEY",
+    )
+    for name in names:
+        monkeypatch.delenv(name)
+    (tmp_path / "env").write_text(
+        "LLM_PROVIDER_URL=http://llm-file:9000\n"
+        "LLM_MODEL=file-llm\n"
+        "LLM_API_KEY=file-llm-key\n"
+        "SYSTEM_ONE_PROVIDER_URL=http://system-file:9001\n"
+        "SYSTEM_ONE_MODEL=file-system-one\n"
+        "SYSTEM_ONE_API_KEY=file-system-one-key\n"
+    )
+    llm = providers.llm_provider()
+    system_one = providers.system_one_provider()
+    assert llm.url == "http://llm-file:9000/v1/chat/completions"
+    assert llm.model == "file-llm"
+    assert llm.key_name == "LLM_API_KEY"
+    assert system_one.url == "http://system-file:9001/v1/systemone"
+    assert system_one.model == "file-system-one"
+    assert system_one.key_name == "SYSTEM_ONE_API_KEY"

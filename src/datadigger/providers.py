@@ -1,10 +1,12 @@
-"""HTTP calls to the model servers: the LLM on KITT, Laya on its own host."""
+"""HTTP client and configuration for independent LLM and System One providers."""
 import json
 import os
 import time
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
+
 
 class ServerError(RuntimeError):
     def __init__(self, message: str, code: int | None = None):
@@ -12,11 +14,8 @@ class ServerError(RuntimeError):
         self.code = code
 
 
-KIPP_KEY = "KIPP_API_KEY"  # the one key for every model on KITT
-
-
 def setting(name: str, default: str | None = None) -> str:
-    """The environment wins over ./env, then `default`.
+    """Read a setting from the environment, then ./env, then `default`.
 
     Raises ServerError when neither the environment nor ./env sets the name and
     no default was given.
@@ -33,18 +32,41 @@ def setting(name: str, default: str | None = None) -> str:
     raise ServerError(f"{name} is not set in the environment or ./env")
 
 
-# The KITT URL and the model names are env-overridable so a host move (the Laya
-# relocation was exactly such a move) or a mock server in tests needs no code change.
-HOST = setting("KITT_URL", "http://kitt:8000").rstrip("/")
-LLM_URL = f"{HOST}/v1/chat/completions"
-LAYA_URL = f"{HOST}/v1/systemone"
-# The [laya-bf16] section in ../local-ai-box/config/models.ini is the canonical id;
-# the router requires it on every /v1/systemone request.
-LAYA_MODEL = setting("LAYA_MODEL", "laya-bf16")
+@dataclass(frozen=True)
+class Provider:
+    """The connection and model settings for one model provider."""
 
-# KITT lazy-loads its models one at a time: a run swaps between the LLM and Laya,
-# and a swap can stall a request while a model loads. Transport failures get
-# patient retries so one run can ride out the gaps. A server that stays
+    base_url: str
+    model: str
+    key_name: str
+    endpoint: str
+
+    @property
+    def url(self) -> str:
+        return f"{self.base_url}{self.endpoint}"
+
+
+def _provider(prefix: str, endpoint: str) -> Provider:
+    return Provider(
+        base_url=setting(f"{prefix}_PROVIDER_URL").rstrip("/"),
+        model=setting(f"{prefix}_MODEL"),
+        key_name=f"{prefix}_API_KEY",
+        endpoint=endpoint,
+    )
+
+
+def llm_provider() -> Provider:
+    """Return the independently configured question-writing LLM provider."""
+    return _provider("LLM", "/v1/chat/completions")
+
+
+def system_one_provider() -> Provider:
+    """Return the independently configured System One provider."""
+    return _provider("SYSTEM_ONE", "/v1/systemone")
+
+
+# A provider may lazy-load its models one at a time, so a run can stall while a
+# model loads. Transport failures get patient retries; a provider that stays
 # unreachable past the last attempt still raises and stops the run.
 RETRY_ATTEMPTS = 12
 RETRY_BACKOFF = 10  # seconds, grows with each attempt, capped at RETRY_BACKOFF_CAP
