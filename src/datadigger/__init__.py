@@ -11,7 +11,7 @@ from typing import Any
 from . import preflight, report
 from .classify import RemoteLaya, classify
 from .dashboard import render
-from .kitt import ServerError
+from .providers import ServerError
 from .llm import ask_llm, generate_questions
 
 
@@ -164,7 +164,7 @@ def main(argv: list[str] | None = None, ask: Any = None, agent: Any = None) -> N
     common.add_argument("--min-confidence", type=float, default=0.8,
                         help="choice confidence (0-1) needed to count a line as categorized")
     common.add_argument("--workers", type=_positive, default=4,
-                        help="lines answered by Laya at once (the router queues them, so "
+                        help="lines answered by Laya at once (the provider may queue them, so "
                         "more workers mostly just wait)")
     common.add_argument("--preflight", action="store_true",
                         help="GET /health on both model servers first and fail fast if one is unreachable")

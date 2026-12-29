@@ -4,39 +4,32 @@ Classifies a newline-delimited text file. An LLM writes the evaluation questions
 [Laya](https://github.com/NandhaKishorM/laya) answers them for every line, and the LLM writes
 more questions for the lines that were missed.
 
-Both models run on the host KITT (`llama-server` router, port 8000), one key for both:
+The LLM and System One providers are configured independently. Each provider has its own
+base URL, model id, and API key:
 
-| Service | URL | Model | Key |
+| Service | Base URL | Model | API key |
 |---|---|---|---|
-| LLM | `http://kitt:8000` | `qwen4-35b` | `KIPP_API_KEY` |
-| Laya | `http://kitt:8000` | `laya-bf16` | `KIPP_API_KEY` |
+| LLM | `LLM_PROVIDER_URL` | `LLM_MODEL` | `LLM_API_KEY` |
+| System One | `SYSTEM_ONE_PROVIDER_URL` | `SYSTEM_ONE_MODEL` | `SYSTEM_ONE_API_KEY` |
+
+The two services can use the same provider or different providers. The provider base URLs
+are combined with `/v1/chat/completions` and `/v1/systemone`. The selected model id is sent
+with every request, and each request uses its own provider's bearer token.
 
 ## Setup
 
     uv sync
-    cp env.example env   # then fill in the keys
+    cp env.example env   # then fill in all six values
 
-The keys are read from the environment, then from `./env` in the directory you run from.
-So are the endpoint settings, which carry defaults:
+The settings are read from the environment, then from `./env` in the directory you run from.
+All six settings are required. `env.example` contains generic examples; put your local URLs,
+model ids, and keys in `env`.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `KITT_URL` | `http://kitt:8000` | router base URL; the `/v1` endpoints hang off it |
-| `LLM_MODEL` | `qwen4-35b` | model id for the question-writing LLM |
-| `LAYA_MODEL` | `laya-bf16` | model id sent on every Laya request |
-
-Set them to point at a mock server in tests or to survive a host move. The served
-model ids are the canonical strings: `qwen4-35b` and `laya-bf16` are the `[section]`
-names in `../local-ai-box/config/models.ini`; if a server-side model is renamed,
-set the matching variable rather than editing code.
-The KITT router requires the model name on every Laya request; the datadigger sends it.
-
-Every line is sent to Laya on KITT, and a sample (`--sample`, default 50) to the LLM, over
-plain HTTP. Laya's input limit is the `batch-size` of its `laya-bf16` preset in
-`../local-ai-box/config/models.ini` (8192 tokens, the model's max): the systemone endpoint
-needs a whole state in one physical batch. Lines over the limit are marked as errors and
-excluded from resubmission — the dashboard disables their checkbox and `resubmit` skips
-them, since retrying can never succeed.
+Every line is sent to the System One provider, and a sample (`--sample`, default 50) is sent
+to the LLM, over plain HTTP. The System One input limit is the provider's `batch-size`, which
+must fit a whole state in one physical batch. Check the provider's model configuration for
+the limit. Lines over the limit are marked as errors and excluded from resubmission: the
+dashboard disables their checkbox and `resubmit` skips them, since retrying can never succeed.
 
 ## Use
 

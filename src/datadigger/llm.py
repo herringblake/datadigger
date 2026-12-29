@@ -5,11 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from .kitt import KIPP_KEY, LLM_URL, post, setting
-
-# `qwen4-35b` is the canonical [section] name in ../local-ai-box/config/models.ini;
-# LLM_MODEL overrides it for a renamed server or a mock in tests.
-MODEL = setting("LLM_MODEL", "qwen4-35b")
+from .providers import llm_provider, post
 
 SYSTEM = """You design questions for a small text classifier that reads one line at a time.
 Question types:
@@ -54,13 +50,14 @@ def _to_laya(q: Question) -> dict[str, Any] | None:
 
 
 def ask_llm(prompt: str) -> QuestionSet:
-    """Send one prompt to the LLM on KITT, with the reply constrained to QuestionSet."""
-    reply = post(LLM_URL, {
-        "model": MODEL,
+    """Send one prompt to the configured LLM provider."""
+    provider = llm_provider()
+    reply = post(provider.url, {
+        "model": provider.model,
         "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
         "response_format": {"type": "json_schema", "json_schema": {
             "name": "questions", "schema": QuestionSet.model_json_schema()}},
-    }, KIPP_KEY)
+    }, provider.key_name)
     choice = reply["choices"][0]
     if choice["finish_reason"] != "stop":
         raise RuntimeError(f"LLM returned no usable questions (finish_reason: {choice['finish_reason']})")

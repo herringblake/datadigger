@@ -47,11 +47,11 @@ on `fix/single-model-host`.
 
 ## Ops & hygiene
 
-- [x] **Config via env vars** — done: `KITT_URL`, `LLM_MODEL` and `LAYA_MODEL`
-  override the defaults (`http://kitt:8000`, `qwen4-35b`, `laya-bf16`) via the
-  same env-then-`./env` lookup the key already used (`kitt.setting`); the
-  preflight health URL follows `KITT_URL` automatically. Covered by a precedence
-  test and a subprocess test that the overrides reach the URLs end to end.
+- [x] **Independent provider config**: `LLM_PROVIDER_URL`, `LLM_MODEL`,
+  `LLM_API_KEY`, `SYSTEM_ONE_PROVIDER_URL`, `SYSTEM_ONE_MODEL`, and
+  `SYSTEM_ONE_API_KEY` configure the two services independently. Settings use the
+  env-then-`./env` lookup in `providers.setting`; preflight checks both provider
+  health URLs. Tests cover environment and file configuration without local keys.
 - [ ] **Logging** — all output is `print` to stderr; a real logger with levels
   would help distinguish slow model swaps from dead servers.
 - [ ] **Repo hygiene** — decide whether the committed `results/` sample data
@@ -66,7 +66,8 @@ on `fix/single-model-host`.
    human pick categorizes the line outright, bypassing the gate (including for oversized
    lines Laya can never answer). CSV gains an `override` column; human answers carry no
    confidence.
-2. ~~Config via env vars~~ — done: `KITT_URL`/`LLM_MODEL`/`LAYA_MODEL` env overrides
-   (see Ops & hygiene above); mock servers in tests no longer need code changes.
+2. ~~Independent provider config~~: separate LLM and System One URLs, models,
+   and API keys (see Ops & hygiene above); mock servers in tests no longer need
+   local provider settings or code changes.
 3. Logging — replace stderr prints with a logger once diagnosis matters.
 4. Repo hygiene — `results/` fixture decision; stray `tests/__pycache__` entries.

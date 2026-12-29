@@ -1,5 +1,5 @@
 # Project Overview
-The primary purpose of this is to present a stream of unstructured data for analysis and classification. The process should work in two steps. The first step will utilize a traditional llm to generate a set of evaluation criteria. The evaluation criteria fed into a local Laya agent for catagorization of the data. The result should be data that be acted against programatically.
+The primary purpose of this is to present a stream of unstructured data for analysis and classification. The process should work in two steps. The first step will utilize a traditional llm to generate a set of evaluation criteria. The evaluation criteria fed into the configured System One provider (Laya) for catagorization of the data. The result should be data that be acted against programatically.
 
 # Project Rules
 - Language: Python 3
@@ -17,13 +17,13 @@ The primary purpose of this is to present a stream of unstructured data for anal
 
 1) First Step : Pass to LLM
    i) Test with random sampling of data
-   ii) LLM on KITT (`qwen4-35b`)
+   ii) the configured LLM provider
    iii) Response should be a list of questions formatted for laya
 2) Second Step: Pass to Laya (latest)
    i) Data and generated questions will be sent to Laya
    ii) Laya response will saved
 3) Third Step: LLM evaluate response 
-   i) LLM on KITT (`qwen4-35b`)
+   i) the configured LLM provider
    ii) error will have the content reevalulated for additional questions
    iii) uncategorized strings will be reevaluated for additional questions
    iv) generate a html dashboard showing each question and breaking down the results.
@@ -40,9 +40,9 @@ The primary purpose of this is to present a stream of unstructured data for anal
 - `uv run datadigger run FILE` / `uv run datadigger resubmit export.json --run DIR` (see README.md)
 
 # Architecture
-`src/datadigger/`: `__init__.py` (CLI and pass orchestration), `llm.py` (LLM questions, converted to Laya's format), `kitt.py` (HTTP to KITT, which serves both the LLM and Laya under one `KIPP_API_KEY`),
-`classify.py` (Laya request per line, status rule), `dashboard.py` (static HTML; its Export button feeds `resubmit`, and the Override column's category picks download as `overrides.json` that `report`/`export` fold in), `report.py` (pass loading, per-line merge across passes, flat CSV, pass-to-pass transitions for `report` and `export`).
+`src/datadigger/`: `__init__.py` (CLI and pass orchestration), `llm.py` (LLM questions, converted to Laya's format), `providers.py` (HTTP and independent LLM/System One configuration),
+`classify.py` (System One request per line, status rule), `dashboard.py` (static HTML; its Export button feeds `resubmit`, and the Override column's category picks download as `overrides.json` that `report`/`export` fold in), `report.py` (pass loading, per-line merge across passes, flat CSV, pass-to-pass transitions for `report` and `export`).
 - Tests inject a fake `ask` function and Laya agent through `main(argv, client, agent)`; no network needed.
-- KITT's Laya (`llama-server`) returns no `route` and no `answer_confidence`: a choice answer
+- When a System One endpoint returns no `route` or `answer_confidence`, a choice answer
   counts when its calibrated max(p) reaches `--min-confidence` (computed from the answer's
-  probabilities). KITT setup: `../local-ai-box`.
+  probabilities). Provider URLs, model ids, and API keys are configured in `env`.
